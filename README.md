@@ -123,11 +123,22 @@ The repository and CI are ready, but nobody can sign in against the live project
 5. **Email templates**: the default Firebase verification and password-reset emails work with `handleCodeInApp: true`; you may customize their wording under Authentication → Templates. No template change is required for the links to return to `/auth/action`.
 6. **API key restrictions** (recommended): in Google Cloud Console → APIs & Services → Credentials → the browser key, restrict it to `arunsringeri318.github.io` and `localhost:5173`. The key is a public identifier, but it should not be usable from arbitrary sites.
 7. **GitHub Pages via Actions**: GitHub → Settings → Pages → Build and deployment → Source: **GitHub Actions**. The deploy workflow publishes the built app to `https://arunsringeri318.github.io/My_Family/`.
-8. **Add GitHub Actions variables and secret** (details below), then push to `main` or re-run the Deploy workflow so the live site picks up the Firebase config.
+8. **Add GitHub Actions variables and deploy credentials** (details below), then push to `main` or re-run the Deploy workflow so the live site picks up the Firebase config.
 
 ### Deploying Firestore rules and indexes
 
-The app itself needs no service account. Only the automated rules/indexes deployment (`firebase` job in `deploy.yml`) needs a GitHub secret named `FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI` containing a service-account JSON key for a Google Cloud service account with permission to deploy Firestore rules and indexes (roles **Firebase Admin** and **Firebase Rules Admin**, or an equivalent least-privilege set). Never put that JSON in a `VITE_` variable, `.env`, or any file in the repository.
+The app itself needs no service account and no key. Only the automated rules/indexes deployment (`firebase` job in `deploy.yml`) needs credentials, and it accepts either of these GitHub secrets:
+
+1. **`FIREBASE_TOKEN` (recommended)** — the token printed by `firebase login:ci`. This uses your Google account's own Firebase CLI authorization, so it still works when your Google organization blocks service-account key creation. Generate it locally (or in Google Cloud Shell):
+   ```bash
+   pnpm dlx firebase-tools@16.0.1 login:ci --no-localhost
+   ```
+   Open the printed URL, approve access, paste the code back, then save the printed token as the secret:
+   ```bash
+   gh secret set FIREBASE_TOKEN --repo arunsringeri318/My_Family
+   ```
+   (or in GitHub: Settings → Secrets and variables → Actions → New repository secret → `FIREBASE_TOKEN`). It is a credential: never commit it or put it in a `VITE_` variable.
+2. **`FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI`** — a service-account JSON key for an account with permission to deploy Firestore rules and indexes (roles **Firebase Admin** and **Firebase Rules Admin**). Some Google organizations disable service-account key creation with the `iam.disableServiceAccountKeyCreation` policy; in that case use `FIREBASE_TOKEN` instead (or deploy manually). Never put the JSON in a `VITE_` variable, `.env`, or any file in the repository.
 
 You can also deploy rules and indexes manually from a machine logged in with `firebase login`:
 
@@ -223,7 +234,7 @@ Two workflows live in `.github/workflows`:
 - **`ci.yml`** runs on every push and pull request: frozen install, typecheck, lint, unit tests, rules tests, integration tests and web build.
 - **`deploy.yml`** runs on push to `main` (and manually), with two independent jobs:
   - **pages** — verifies the app, builds it with the repository variables below, and deploys `dist` to GitHub Pages at `https://arunsringeri318.github.io/My_Family/`.
-  - **firebase** — authenticates with the service-account secret and deploys only **Firestore rules and indexes** to `myfamilysringeri`. It does not deploy Hosting, Functions or Storage.
+  - **firebase** — authenticates with `FIREBASE_TOKEN` (or a service-account JSON key, if your organization allows one) and deploys only **Firestore rules and indexes** to `myfamilysringeri`. It does not deploy Hosting, Functions or Storage.
 
 Repository configuration (GitHub → Settings → Secrets and variables → Actions):
 
@@ -238,11 +249,12 @@ Repository configuration (GitHub → Settings → Secrets and variables → Acti
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | Sender ID from the web app config |
 | `VITE_FIREBASE_APP_ID` | App ID from the web app config |
 
-**Secret** (only for the rules & indexes deploy job; optional if you deploy rules manually):
+**Secrets** (only for the rules & indexes deploy job; optional if you deploy rules manually). Set **either**:
 
 | Secret | Value |
 | --- | --- |
-| `FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI` | JSON key of a Google Cloud service account allowed to deploy Firestore rules and indexes |
+| `FIREBASE_TOKEN` | Token printed by `pnpm dlx firebase-tools@16.0.1 login:ci` (preferred; works without service-account keys) |
+| `FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI` | JSON key of a Google Cloud service account allowed to deploy Firestore rules and indexes (fails if your organization blocks key creation) |
 
 ---
 
@@ -253,7 +265,7 @@ Repository configuration (GitHub → Settings → Secrets and variables → Acti
 - Every write requires a verified Firebase email; invitation acceptance is bound to the exact verified email address and each link can be accepted only once before it expires.
 - Active Owners/Admins can read membership documents of people in their own family so they can manage roles; listing `familyUsers` is never allowed.
 - Invitation and family IDs are validated as document IDs; family settings are validated in both the rules and the UI.
-- `.env` and service-account keys are git-ignored. `.env.example` contains placeholders only. Service-account keys belong only in the GitHub Actions secret for the rules deploy job.
+- `.env`, service-account keys and CLI tokens are git-ignored. `.env.example` contains placeholders only. Credentials belong only in the GitHub Actions secret for the rules deploy job.
 - This is a private family app, not a public social network; invitation links should still be shared only with the intended person, since anyone holding a link can open the page (but only the invited email can accept).
 
 ## Not in Stage 1

@@ -82,16 +82,28 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Two ways to authenticate, in order of preference:
+      #   1. FIREBASE_TOKEN secret: output of `firebase login:ci` (works even
+      #      when the Google organization blocks service-account key creation).
+      #   2. FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI secret: a service-account
+      #      JSON key, if key creation is allowed in your organization.
       - name: Check deploy credentials are configured
+        id: creds
         env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI }}
         run: |
-          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
-            echo "::error::Add the FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI secret (service-account JSON key) in GitHub repository settings before deploying."
+          if [ -n "$FIREBASE_TOKEN" ]; then
+            echo "mode=token" >> "$GITHUB_OUTPUT"
+          elif [ -n "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "mode=key" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Add the FIREBASE_TOKEN secret (output of 'pnpm dlx firebase-tools@16.0.1 login:ci') in GitHub repository settings before deploying. If your organization allows service-account keys, FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI with the JSON key also works."
             exit 1
           fi
 
       - name: Authenticate to Google Cloud
+        if: steps.creds.outputs.mode == 'key'
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI }}
@@ -99,6 +111,8 @@ jobs:
       # The web app is hosted on GitHub Pages; Firebase only provides Auth,
       # Firestore and these security rules/indexes (Spark plan compatible).
       - name: Deploy Firestore rules and indexes to myfamilysringeri
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
         run: >
           pnpm dlx firebase-tools@16.0.1 deploy
           --project myfamilysringeri
