@@ -3,7 +3,7 @@ import { LogoMark } from '@/components/Logo';
 import { Alert, Card } from '@/components/ui';
 import { firebaseConfig } from '@/lib/env';
 
-const FIREBASE_PROJECT_URL = 'https://console.firebase.google.com/project/myfamilysingeri';
+const FIREBASE_PROJECT_URL = 'https://console.firebase.google.com/project/myfamilysringeri';
 
 const STEPS = [
   {
@@ -16,7 +16,7 @@ const STEPS = [
     icon: KeyRound,
     title: 'Paste your Firebase web app config',
     body: 'In Firebase Console open Project settings → General → Your apps → Web app, then copy the config values into .env (no quotes needed). VITE_FIREBASE_* values are public identifiers, not server secrets.',
-    code: 'VITE_FIREBASE_API_KEY=AIza…\nVITE_FIREBASE_AUTH_DOMAIN=myfamilysingeri.firebaseapp.com\nVITE_FIREBASE_PROJECT_ID=myfamilysingeri\nVITE_FIREBASE_STORAGE_BUCKET=myfamilysingeri.firebasestorage.app\nVITE_FIREBASE_MESSAGING_SENDER_ID=1234567890\nVITE_FIREBASE_APP_ID=1:1234567890:web:abc123',
+    code: 'VITE_FIREBASE_API_KEY=AIza…\nVITE_FIREBASE_AUTH_DOMAIN=myfamilysringeri.firebaseapp.com\nVITE_FIREBASE_PROJECT_ID=myfamilysringeri\nVITE_FIREBASE_STORAGE_BUCKET=myfamilysringeri.firebasestorage.app\nVITE_FIREBASE_MESSAGING_SENDER_ID=1234567890\nVITE_FIREBASE_APP_ID=1:1234567890:web:abc123',
   },
   {
     icon: Terminal,

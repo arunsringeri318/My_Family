@@ -24,7 +24,7 @@ Stage 2 (family member profiles, records, money, documents and so on) has **not*
 | Sign-in and account emails | Firebase Authentication (Email/Password) |
 | Database and security rules | Cloud Firestore |
 | Privileged operations | Browser-side Firestore transactions validated by `firestore.rules` |
-| Backend Firebase project | `myfamilysingeri` |
+| Backend Firebase project | `myfamilysringeri` |
 
 Stage 1 runs entirely on the **Firebase Spark (free) plan**: no Cloud Functions and no Cloud Storage deployment. Firebase Hosting is not used either. Firestore rules are the authority for every privileged write; the app never stores or needs a service-account key to run.
 
@@ -102,7 +102,7 @@ https://arunsringeri318.github.io/My_Family/auth/action?mode=verifyEmail&oobCode
 - expired / already-used / unsupported links — explains the problem and offers a way forward
 - `/auth/action` with no `oobCode` — a fallback completion screen
 
-Only the domains in **Authentication → Settings → Authorized domains** can be used in action links. Keep `localhost`, `arunsringeri318.github.io` and `myfamilysingeri.firebaseapp.com` authorized.
+Only the domains in **Authentication → Settings → Authorized domains** can be used in action links. Keep `localhost`, `arunsringeri318.github.io` and `myfamilysringeri.firebaseapp.com` authorized.
 
 ### GitHub Pages details
 
@@ -116,9 +116,9 @@ Only the domains in **Authentication → Settings → Authorized domains** can b
 
 The repository and CI are ready, but nobody can sign in against the live project until these steps are done. No Firebase credentials are stored in this repository.
 
-1. **Open the project**: <https://console.firebase.google.com/project/myfamilysingeri>. Stay on the **Spark** plan — no upgrade is needed for Stage 1.
+1. **Open the project**: <https://console.firebase.google.com/project/myfamilysringeri>. Stay on the **Spark** plan — no upgrade is needed for Stage 1.
 2. **Add a Web app** under Project settings → General → Your apps. Copy the six config values (`apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`, `appId`). `storageBucket` is part of the standard web config even though Stage 1 does not use Storage; no bucket needs to be created.
-3. **Authentication**: Get started → Sign-in method → enable **Email/Password**. Under Settings → Authorized domains add `arunsringeri318.github.io` and make sure `localhost` and `myfamilysingeri.firebaseapp.com` are present.
+3. **Authentication**: Get started → Sign-in method → enable **Email/Password**. Under Settings → Authorized domains add `arunsringeri318.github.io` and make sure `localhost` and `myfamilysringeri.firebaseapp.com` are present.
 4. **Firestore Database**: create a database in production mode (for example in `asia-south1`). Do not hand-create collections; the app creates them through the validated transactions.
 5. **Email templates**: the default Firebase verification and password-reset emails work with `handleCodeInApp: true`; you may customize their wording under Authentication → Templates. No template change is required for the links to return to `/auth/action`.
 6. **API key restrictions** (recommended): in Google Cloud Console → APIs & Services → Credentials → the browser key, restrict it to `arunsringeri318.github.io` and `localhost:5173`. The key is a public identifier, but it should not be usable from arbitrary sites.
@@ -133,11 +133,11 @@ You can also deploy rules and indexes manually from a machine logged in with `fi
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm dlx firebase-tools@16.0.1 deploy --project myfamilysingeri \
+pnpm dlx firebase-tools@16.0.1 deploy --project myfamilysringeri \
   --only firestore:rules,firestore:indexes
 ```
 
-`.firebaserc` already pins the default project to `myfamilysingeri`. `firestore.indexes.json` contains the two composite indexes used for listing a family's invitations and looking up an invitee's pending invitations by email.
+`.firebaserc` already pins the default project to `myfamilysringeri`. `firestore.indexes.json` contains the two composite indexes used for listing a family's invitations and looking up an invitee's pending invitations by email.
 
 ---
 
@@ -159,9 +159,9 @@ Paste the web app config from Firebase Console into `.env`:
 
 ```dotenv
 VITE_FIREBASE_API_KEY=...
-VITE_FIREBASE_AUTH_DOMAIN=myfamilysingeri.firebaseapp.com
-VITE_FIREBASE_PROJECT_ID=myfamilysingeri
-VITE_FIREBASE_STORAGE_BUCKET=myfamilysingeri.firebasestorage.app
+VITE_FIREBASE_AUTH_DOMAIN=myfamilysringeri.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=myfamilysringeri
+VITE_FIREBASE_STORAGE_BUCKET=myfamilysringeri.firebasestorage.app
 VITE_FIREBASE_MESSAGING_SENDER_ID=...
 VITE_FIREBASE_APP_ID=...
 ```
@@ -223,7 +223,7 @@ Two workflows live in `.github/workflows`:
 - **`ci.yml`** runs on every push and pull request: frozen install, typecheck, lint, unit tests, rules tests, integration tests and web build.
 - **`deploy.yml`** runs on push to `main` (and manually), with two independent jobs:
   - **pages** — verifies the app, builds it with the repository variables below, and deploys `dist` to GitHub Pages at `https://arunsringeri318.github.io/My_Family/`.
-  - **firebase** — authenticates with the service-account secret and deploys only **Firestore rules and indexes** to `myfamilysingeri`. It does not deploy Hosting, Functions or Storage.
+  - **firebase** — authenticates with the service-account secret and deploys only **Firestore rules and indexes** to `myfamilysringeri`. It does not deploy Hosting, Functions or Storage.
 
 Repository configuration (GitHub → Settings → Secrets and variables → Actions):
 
@@ -232,9 +232,9 @@ Repository configuration (GitHub → Settings → Secrets and variables → Acti
 | Variable | Value |
 | --- | --- |
 | `VITE_FIREBASE_API_KEY` | Web API key from the Firebase web app config |
-| `VITE_FIREBASE_AUTH_DOMAIN` | `myfamilysingeri.firebaseapp.com` |
-| `VITE_FIREBASE_PROJECT_ID` | `myfamilysingeri` |
-| `VITE_FIREBASE_STORAGE_BUCKET` | `myfamilysingeri.firebasestorage.app` |
+| `VITE_FIREBASE_AUTH_DOMAIN` | `myfamilysringeri.firebaseapp.com` |
+| `VITE_FIREBASE_PROJECT_ID` | `myfamilysringeri` |
+| `VITE_FIREBASE_STORAGE_BUCKET` | `myfamilysringeri.firebasestorage.app` |
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | Sender ID from the web app config |
 | `VITE_FIREBASE_APP_ID` | App ID from the web app config |
 

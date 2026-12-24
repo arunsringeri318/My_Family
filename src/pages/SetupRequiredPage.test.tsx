@@ -28,7 +28,7 @@ describe('SetupRequiredPage', () => {
     expect(screen.getByText(/VITE_FIREBASE_APP_ID=/, { exact: false })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /open the firebase console/i })).toHaveAttribute(
       'href',
-      'https://console.firebase.google.com/project/myfamilysingeri',
+      'https://console.firebase.google.com/project/myfamilysringeri',
     );
   });
 

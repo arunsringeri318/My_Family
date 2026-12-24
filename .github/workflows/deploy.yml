@@ -98,9 +98,9 @@ jobs:
 
       # The web app is hosted on GitHub Pages; Firebase only provides Auth,
       # Firestore and these security rules/indexes (Spark plan compatible).
-      - name: Deploy Firestore rules and indexes to myfamilysingeri
+      - name: Deploy Firestore rules and indexes to myfamilysringeri
         run: >
           pnpm dlx firebase-tools@16.0.1 deploy
-          --project myfamilysingeri
+          --project myfamilysringeri
           --only firestore:rules,firestore:indexes
           --non-interactive
