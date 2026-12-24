@@ -1,4 +1,4 @@
-import { ERROR_MESSAGES, type AppErrorCode } from '../shared/errors';
+import { AppError, ERROR_MESSAGES, type AppErrorCode } from '../shared/errors';
 
 const NETWORK_MESSAGE = 'We could not reach the server. Check your internet connection and try again.';
 
@@ -55,6 +55,8 @@ export function getAuthErrorMessage(error: unknown, fallback = 'Something went w
 
 /** Maps Firestore client errors to friendly text without exposing internals. */
 export function getFirestoreErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+  // AppError messages are already safe, user-facing validation/domain messages.
+  if (error instanceof AppError) return error.message;
   const code = codeFrom(error);
   if (code === 'permission-denied') return ERROR_MESSAGES.forbidden;
   if (code === 'unauthenticated') return 'Your session has expired. Sign in again.';

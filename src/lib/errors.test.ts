@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ERROR_MESSAGES } from '../shared/errors';
+import { AppError, ERROR_MESSAGES } from '../shared/errors';
 import { safeNextPath } from './api';
 import {
   getAuthErrorMessage,
@@ -36,6 +36,9 @@ describe('Firestore error parsing', () => {
     expect(getFirestoreErrorMessage({ code: 'failed-precondition' })).toMatch(/indexes/i);
     expect(getFirestoreErrorMessage({ code: 'not-found' })).toBe(ERROR_MESSAGES.family_not_found);
     expect(getFirestoreErrorMessage(new Error('raw'), 'fallback')).toBe('fallback');
+    expect(getFirestoreErrorMessage(new AppError(400, 'invalid_request', 'Enter a 12-digit Aadhaar number.'))).toBe(
+      'Enter a 12-digit Aadhaar number.',
+    );
   });
 });
 

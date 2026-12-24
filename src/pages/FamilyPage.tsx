@@ -366,12 +366,6 @@ export function FamilyPage() {
             </button>
           </div>
 
-          {formError && (
-            <Alert tone="error" className="mt-4">
-              {formError}
-            </Alert>
-          )}
-
           <form onSubmit={handleSubmit} className="mt-5 space-y-6" noValidate>
             {/* Photo + name */}
             <section aria-label="Basic details" className="space-y-4">
@@ -725,6 +719,12 @@ export function FamilyPage() {
                 </div>
               )}
             </section>
+
+            {formError && (
+              <Alert tone="error" className="scroll-mt-24">
+                {formError}
+              </Alert>
+            )}
 
             <div className="flex flex-col-reverse gap-2 border-t border-line pt-5 sm:flex-row sm:justify-end">
               <Button variant="secondary" onClick={closeForm} disabled={saving || photoBusy}>

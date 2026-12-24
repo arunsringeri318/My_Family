@@ -1023,6 +1023,13 @@ describe('Stage 2 family profiles, relationships and events', () => {
     await assertSucceeds(setDoc(extendedRef, extended));
     const stored = (await getDoc(extendedRef)).data();
     expect(stored?.gender).toBe('female');
+
+    // A realistic compressed photo (tens of KB base64) must pass rule validation.
+    const bigPhoto = `data:image/jpeg;base64,${'A'.repeat(60000)}==`;
+    await assertSucceeds(
+      setDoc(doc(owner.db, 'families', family.id, 'members', 'p-big-photo'), { ...extended, photoDataUrl: bigPhoto }),
+    );
+    expect((await getDoc(doc(owner.db, 'families', family.id, 'members', 'p-big-photo'))).data()?.photoDataUrl).toBe(bigPhoto);
     expect(stored?.aadhaar).toBe('123456789012');
     expect(stored?.customFields).toEqual([{ label: 'Gotra', value: 'Kashyapa' }]);
     expect(stored?.photoDataUrl).toBe('data:image/jpeg;base64,AAAA');

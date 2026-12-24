@@ -162,7 +162,7 @@ export async function loadFamilyEvents(familyId: string): Promise<FamilyEvent[]>
 
 export async function createFamilyMember(familyId: string, input: unknown): Promise<string> {
   const parsed = validateMemberInput(input);
-  if (!parsed.ok) throw new Error(parsed.error);
+  if (!parsed.ok) throw new AppError(400, 'invalid_request', parsed.error);
   const uid = currentUid();
   const db = getFirebaseDb();
   const created = await addDoc(familyCollection(db, familyId, 'members'), {
@@ -178,7 +178,7 @@ export async function createFamilyMember(familyId: string, input: unknown): Prom
 
 export async function updateFamilyMember(familyId: string, memberId: string, input: unknown): Promise<void> {
   const parsed = validateMemberInput(input);
-  if (!parsed.ok) throw new Error(parsed.error);
+  if (!parsed.ok) throw new AppError(400, 'invalid_request', parsed.error);
   const uid = currentUid();
   const db = getFirebaseDb();
   await updateDoc(doc(db, 'families', familyId, 'members', memberId), {
@@ -196,7 +196,7 @@ export async function deleteFamilyMember(familyId: string, memberId: string): Pr
 
 export async function createFamilyRelationship(familyId: string, input: unknown): Promise<string> {
   const parsed = validateRelationshipInput(input);
-  if (!parsed.ok) throw new Error(parsed.error);
+  if (!parsed.ok) throw new AppError(400, 'invalid_request', parsed.error);
   const uid = currentUid();
   const db = getFirebaseDb();
   const created = await addDoc(familyCollection(db, familyId, 'relationships'), {
@@ -216,7 +216,7 @@ export async function deleteFamilyRelationship(familyId: string, relationshipId:
 
 export async function createFamilyEvent(familyId: string, input: unknown): Promise<string> {
   const parsed = validateFamilyEventInput(input);
-  if (!parsed.ok) throw new Error(parsed.error);
+  if (!parsed.ok) throw new AppError(400, 'invalid_request', parsed.error);
   const uid = currentUid();
   const db = getFirebaseDb();
   const created = await addDoc(familyCollection(db, familyId, 'events'), {
@@ -232,7 +232,7 @@ export async function createFamilyEvent(familyId: string, input: unknown): Promi
 
 export async function updateFamilyEvent(familyId: string, eventId: string, input: unknown): Promise<void> {
   const parsed = validateFamilyEventInput(input);
-  if (!parsed.ok) throw new Error(parsed.error);
+  if (!parsed.ok) throw new AppError(400, 'invalid_request', parsed.error);
   const uid = currentUid();
   const db = getFirebaseDb();
   await updateDoc(doc(db, 'families', familyId, 'events', eventId), {
@@ -257,7 +257,7 @@ export async function loadFamilyReminders(familyId: string): Promise<FamilyRemin
 
 export async function createFamilyReminder(familyId: string, input: unknown): Promise<string> {
   const parsed = validateReminderInput(input);
-  if (!parsed.ok) throw new Error(parsed.error);
+  if (!parsed.ok) throw new AppError(400, 'invalid_request', parsed.error);
   const uid = currentUid();
   const db = getFirebaseDb();
   const created = await addDoc(familyCollection(db, familyId, 'reminders'), {
@@ -274,7 +274,7 @@ export async function createFamilyReminder(familyId: string, input: unknown): Pr
 
 export async function updateFamilyReminder(familyId: string, reminderId: string, input: unknown): Promise<void> {
   const parsed = validateReminderInput(input);
-  if (!parsed.ok) throw new Error(parsed.error);
+  if (!parsed.ok) throw new AppError(400, 'invalid_request', parsed.error);
   const uid = currentUid();
   const db = getFirebaseDb();
   await updateDoc(doc(db, 'families', familyId, 'reminders', reminderId), {
