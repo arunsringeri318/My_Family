@@ -102,6 +102,13 @@ export const MEMBER_PHONE_MAX = 30;
 export const MEMBER_EMAIL_MAX = 120;
 export const MEMBER_ADDRESS_MAX = 300;
 export const MEMBER_NOTES_MAX = 1000;
+export const MEMBER_MEDIUM_TEXT_MAX = 120;
+export const MEMBER_SHORT_TEXT_MAX = 60;
+export const MEMBER_ID_TEXT_MAX = 30;
+export const MEMBER_PHOTO_DATA_URL_MAX = 300000;
+export const CUSTOM_FIELD_LABEL_MAX = 40;
+export const CUSTOM_FIELD_VALUE_MAX = 200;
+export const CUSTOM_FIELDS_MAX = 8;
 export const EVENT_TITLE_MAX = 80;
 export const EVENT_NOTES_MAX = 500;
 export const REMINDER_TITLE_MAX = 80;
@@ -110,17 +117,83 @@ export const REMINDER_NOTES_MAX = 500;
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
 export type BloodGroup = (typeof BLOOD_GROUPS)[number];
 
+export const GENDERS = ['female', 'male', 'other', 'prefer_not_to_say'] as const;
+export type Gender = (typeof GENDERS)[number];
+
+export const NAKSHATRAS = [
+  'Ashwini',
+  'Bharani',
+  'Krittika',
+  'Rohini',
+  'Mrigashira',
+  'Ardra',
+  'Punarvasu',
+  'Pushya',
+  'Ashlesha',
+  'Magha',
+  'Purva Phalguni',
+  'Uttara Phalguni',
+  'Hasta',
+  'Chitra',
+  'Swati',
+  'Vishakha',
+  'Anuradha',
+  'Jyeshtha',
+  'Mula',
+  'Purva Ashadha',
+  'Uttara Ashadha',
+  'Shravana',
+  'Dhanishta',
+  'Shatabhisha',
+  'Purva Bhadrapada',
+  'Uttara Bhadrapada',
+  'Revati',
+] as const;
+
+export const RAASHIS = [
+  'Mesha (Aries)',
+  'Vrishabha (Taurus)',
+  'Mithuna (Gemini)',
+  'Karka (Cancer)',
+  'Simha (Leo)',
+  'Kanya (Virgo)',
+  'Tula (Libra)',
+  'Vrishchika (Scorpio)',
+  'Dhanu (Sagittarius)',
+  'Makara (Capricorn)',
+  'Kumbha (Aquarius)',
+  'Meena (Pisces)',
+] as const;
+
 export type RelationshipType = 'parent' | 'spouse' | 'sibling';
 export type FamilyEventType = 'anniversary' | 'custom';
+
+export interface CustomField {
+  label: string;
+  value: string;
+}
 
 export interface MemberInput {
   fullName: string;
   bloodGroup: BloodGroup | null;
+  gender: Gender | null;
   dateOfBirth: string | null;
+  anniversaryDate: string | null;
+  nakshatra: string | null;
+  raashi: string | null;
+  qualification: string | null;
   phone: string | null;
   email: string | null;
   address: string | null;
+  location: string | null;
+  aadhaar: string | null;
+  pan: string | null;
+  passportNumber: string | null;
+  drivingLicence: string | null;
+  voterId: string | null;
   notes: string | null;
+  photoDataUrl: string | null;
+  customFields: CustomField[];
 }
 
 export interface RelationshipInput {
@@ -176,6 +249,19 @@ function cleanText(value: unknown, max: number): string | null | 'too-long' {
   return text;
 }
 
+function optionalCleanText(value: unknown, max: number, label: string): ValidationResult<string | null> {
+  const cleaned = cleanText(value, max);
+  if (cleaned === 'too-long') return { ok: false, error: `Use ${max} characters or fewer for ${label}.` };
+  return { ok: true, value: cleaned };
+}
+
+const AADHAAR_PATTERN = /^\d{12}$/;
+const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+const PASSPORT_PATTERN = /^[A-Z0-9]{6,12}$/;
+const DRIVING_LICENCE_PATTERN = /^[A-Z0-9][A-Z0-9 /-]{3,29}$/;
+const VOTER_ID_PATTERN = /^[A-Z0-9]{6,20}$/;
+const PHOTO_DATA_URL_PATTERN = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+
 export function validateMemberInput(input: unknown): ValidationResult<MemberInput> {
   if (typeof input !== 'object' || input === null) {
     return { ok: false, error: 'Invalid family member details.' };
@@ -197,6 +283,15 @@ export function validateMemberInput(input: unknown): ValidationResult<MemberInpu
     return { ok: false, error: 'Enter a real date of birth.' };
   }
 
+  let anniversaryDate: string | null = null;
+  if (typeof record.anniversaryDate === 'string' && record.anniversaryDate.trim() !== '') {
+    anniversaryDate = record.anniversaryDate.trim();
+    if (!isValidIsoDate(anniversaryDate)) return { ok: false, error: 'Enter a real anniversary date.' };
+    if (anniversaryDate > todayIso()) return { ok: false, error: 'Anniversary date cannot be in the future.' };
+  } else if (record.anniversaryDate !== undefined && record.anniversaryDate !== null && record.anniversaryDate !== '') {
+    return { ok: false, error: 'Enter a real anniversary date.' };
+  }
+
   let bloodGroup: BloodGroup | null = null;
   if (typeof record.bloodGroup === 'string' && record.bloodGroup.trim() !== '') {
     const candidate = record.bloodGroup.trim().toUpperCase();
@@ -207,6 +302,42 @@ export function validateMemberInput(input: unknown): ValidationResult<MemberInpu
   } else if (record.bloodGroup !== undefined && record.bloodGroup !== null && record.bloodGroup !== '') {
     return { ok: false, error: 'Choose a valid blood group.' };
   }
+
+  let gender: Gender | null = null;
+  if (typeof record.gender === 'string' && record.gender.trim() !== '') {
+    const candidate = record.gender.trim().toLowerCase();
+    if (!(GENDERS as readonly string[]).includes(candidate)) {
+      return { ok: false, error: 'Choose a valid gender option.' };
+    }
+    gender = candidate as Gender;
+  } else if (record.gender !== undefined && record.gender !== null && record.gender !== '') {
+    return { ok: false, error: 'Choose a valid gender option.' };
+  }
+
+  let nakshatra: string | null = null;
+  if (typeof record.nakshatra === 'string' && record.nakshatra.trim() !== '') {
+    const candidate = record.nakshatra.trim();
+    if (!(NAKSHATRAS as readonly string[]).includes(candidate)) {
+      return { ok: false, error: 'Choose a valid Nakshatra from the list.' };
+    }
+    nakshatra = candidate;
+  } else if (record.nakshatra !== undefined && record.nakshatra !== null && record.nakshatra !== '') {
+    return { ok: false, error: 'Choose a valid Nakshatra from the list.' };
+  }
+
+  let raashi: string | null = null;
+  if (typeof record.raashi === 'string' && record.raashi.trim() !== '') {
+    const candidate = record.raashi.trim();
+    if (!(RAASHIS as readonly string[]).includes(candidate)) {
+      return { ok: false, error: 'Choose a valid Raashi from the list.' };
+    }
+    raashi = candidate;
+  } else if (record.raashi !== undefined && record.raashi !== null && record.raashi !== '') {
+    return { ok: false, error: 'Choose a valid Raashi from the list.' };
+  }
+
+  const qualification = optionalCleanText(record.qualification, MEMBER_MEDIUM_TEXT_MAX, 'qualification');
+  if (!qualification.ok) return qualification;
 
   const phone = cleanText(record.phone, MEMBER_PHONE_MAX);
   if (phone === 'too-long') return { ok: false, error: `Use ${MEMBER_PHONE_MAX} characters or fewer for the phone number.` };
@@ -227,10 +358,124 @@ export function validateMemberInput(input: unknown): ValidationResult<MemberInpu
   const address = cleanText(record.address, MEMBER_ADDRESS_MAX);
   if (address === 'too-long') return { ok: false, error: `Use ${MEMBER_ADDRESS_MAX} characters or fewer for the address.` };
 
+  const location = optionalCleanText(record.location, MEMBER_ADDRESS_MAX, 'the Google Maps location');
+  if (!location.ok) return location;
+
+  let aadhaar: string | null = null;
+  if (typeof record.aadhaar === 'string' && record.aadhaar.trim() !== '') {
+    aadhaar = record.aadhaar.trim().replace(/[\s-]+/g, '');
+    if (!AADHAAR_PATTERN.test(aadhaar)) return { ok: false, error: 'Enter a 12-digit Aadhaar number.' };
+  } else if (record.aadhaar !== undefined && record.aadhaar !== null && record.aadhaar !== '') {
+    return { ok: false, error: 'Enter a 12-digit Aadhaar number.' };
+  }
+
+  let pan: string | null = null;
+  if (typeof record.pan === 'string' && record.pan.trim() !== '') {
+    pan = record.pan.trim().replace(/\s+/g, '').toUpperCase();
+    if (!PAN_PATTERN.test(pan)) return { ok: false, error: 'Enter a valid PAN like ABCDE1234F.' };
+  } else if (record.pan !== undefined && record.pan !== null && record.pan !== '') {
+    return { ok: false, error: 'Enter a valid PAN like ABCDE1234F.' };
+  }
+
+  let passportNumber: string | null = null;
+  if (typeof record.passportNumber === 'string' && record.passportNumber.trim() !== '') {
+    passportNumber = record.passportNumber.trim().replace(/\s+/g, '').toUpperCase();
+    if (!PASSPORT_PATTERN.test(passportNumber)) {
+      return { ok: false, error: 'Enter a valid passport number (6–12 letters or digits).' };
+    }
+  } else if (record.passportNumber !== undefined && record.passportNumber !== null && record.passportNumber !== '') {
+    return { ok: false, error: 'Enter a valid passport number (6–12 letters or digits).' };
+  }
+
+  let drivingLicence: string | null = null;
+  if (typeof record.drivingLicence === 'string' && record.drivingLicence.trim() !== '') {
+    drivingLicence = record.drivingLicence.trim().replace(/\s+/g, ' ').toUpperCase();
+    if (!DRIVING_LICENCE_PATTERN.test(drivingLicence)) {
+      return { ok: false, error: 'Enter a valid driving licence number (4–30 letters, digits, spaces, / or -).' };
+    }
+  } else if (record.drivingLicence !== undefined && record.drivingLicence !== null && record.drivingLicence !== '') {
+    return { ok: false, error: 'Enter a valid driving licence number (4–30 letters, digits, spaces, / or -).' };
+  }
+
+  let voterId: string | null = null;
+  if (typeof record.voterId === 'string' && record.voterId.trim() !== '') {
+    voterId = record.voterId.trim().replace(/\s+/g, '').toUpperCase();
+    if (!VOTER_ID_PATTERN.test(voterId)) return { ok: false, error: 'Enter a valid voter ID (6–20 letters or digits).' };
+  } else if (record.voterId !== undefined && record.voterId !== null && record.voterId !== '') {
+    return { ok: false, error: 'Enter a valid voter ID (6–20 letters or digits).' };
+  }
+
+  let photoDataUrl: string | null = null;
+  if (typeof record.photoDataUrl === 'string' && record.photoDataUrl.trim() !== '') {
+    photoDataUrl = record.photoDataUrl.trim();
+    if (photoDataUrl.length > MEMBER_PHOTO_DATA_URL_MAX) {
+      return { ok: false, error: 'That profile photo is too large. Choose a smaller image.' };
+    }
+    if (!PHOTO_DATA_URL_PATTERN.test(photoDataUrl)) {
+      return { ok: false, error: 'Profile photo must be a JPEG, PNG or WebP image.' };
+    }
+  } else if (record.photoDataUrl !== undefined && record.photoDataUrl !== null && record.photoDataUrl !== '') {
+    return { ok: false, error: 'Profile photo must be a JPEG, PNG or WebP image.' };
+  }
+
+  const rawCustom = record.customFields;
+  const customFields: CustomField[] = [];
+  if (rawCustom !== undefined && rawCustom !== null) {
+    if (!Array.isArray(rawCustom)) return { ok: false, error: 'Custom fields must be a list.' };
+    if (rawCustom.length > CUSTOM_FIELDS_MAX) {
+      return { ok: false, error: `Add up to ${CUSTOM_FIELDS_MAX} custom fields.` };
+    }
+    const seenLabels = new Set<string>();
+    for (const entry of rawCustom) {
+      if (typeof entry !== 'object' || entry === null) {
+        return { ok: false, error: 'Each custom field needs a label and a value.' };
+      }
+      const item = entry as Record<string, unknown>;
+      const label = typeof item.label === 'string' ? item.label.trim().replace(/\s+/g, ' ') : '';
+      const value = typeof item.value === 'string' ? item.value.trim() : '';
+      if (!label && !value) continue;
+      if (!label || !value) return { ok: false, error: 'Each custom field needs both a label and a value.' };
+      if (label.length > CUSTOM_FIELD_LABEL_MAX) {
+        return { ok: false, error: `Use ${CUSTOM_FIELD_LABEL_MAX} characters or fewer for a custom field label.` };
+      }
+      if (value.length > CUSTOM_FIELD_VALUE_MAX) {
+        return { ok: false, error: `Use ${CUSTOM_FIELD_VALUE_MAX} characters or fewer for a custom field value.` };
+      }
+      const key = label.toLowerCase();
+      if (seenLabels.has(key)) return { ok: false, error: `The custom field “${label}” is duplicated.` };
+      seenLabels.add(key);
+      customFields.push({ label, value });
+    }
+  }
+
   const notes = cleanText(record.notes, MEMBER_NOTES_MAX);
   if (notes === 'too-long') return { ok: false, error: `Use ${MEMBER_NOTES_MAX} characters or fewer for notes.` };
 
-  return { ok: true, value: { fullName, bloodGroup, dateOfBirth, phone, email, address, notes } };
+  return {
+    ok: true,
+    value: {
+      fullName,
+      bloodGroup,
+      gender,
+      dateOfBirth,
+      anniversaryDate,
+      nakshatra,
+      raashi,
+      qualification: qualification.value,
+      phone,
+      email,
+      address,
+      location: location.value,
+      aadhaar,
+      pan,
+      passportNumber,
+      drivingLicence,
+      voterId,
+      notes,
+      photoDataUrl,
+      customFields,
+    },
+  };
 }
 
 export function validateRelationshipInput(input: unknown): ValidationResult<RelationshipInput> {

@@ -144,13 +144,23 @@ service cloud.firestore {
         'familyId', 'fullName', 'dateOfBirth', 'phone', 'email', 'address', 'notes',
         'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
-        'familyId', 'fullName', 'bloodGroup', 'dateOfBirth', 'phone', 'email', 'address', 'notes',
-        'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+        'familyId', 'fullName', 'bloodGroup', 'gender', 'dateOfBirth', 'anniversaryDate',
+        'nakshatra', 'raashi', 'qualification', 'phone', 'email', 'address', 'location',
+        'aadhaar', 'pan', 'passportNumber', 'drivingLicence', 'voterId', 'notes', 'photoDataUrl',
+        'customFields', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
       ]);
     }
 
     function validBloodGroup(value) {
       return value == null || value in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+    }
+
+    function validOptionalTextOrNull(value, maxSize) {
+      return value == null || (value is string && value.size() <= maxSize);
+    }
+
+    function validNullablePattern(value, pattern) {
+      return value == null || (value is string && value.matches(pattern));
     }
 
     function validMemberData(data, familyId, uid) {
@@ -159,11 +169,29 @@ service cloud.firestore {
         && data.fullName.size() >= 1
         && data.fullName.size() <= 80
         && validBloodGroup(data.get('bloodGroup', null))
+        && (data.get('gender', null) == null || data.get('gender', null) in ['female', 'male', 'other', 'prefer_not_to_say'])
         && (data.dateOfBirth == null || validIsoDate(data.dateOfBirth))
+        && (data.get('anniversaryDate', null) == null || validIsoDate(data.get('anniversaryDate', null)))
+        && validOptionalTextOrNull(data.get('nakshatra', null), 60)
+        && validOptionalTextOrNull(data.get('raashi', null), 60)
+        && validOptionalTextOrNull(data.get('qualification', null), 120)
         && validOptionalText(data.phone, 30)
         && (data.email == null || (data.email is string && validEmail(data.email) && data.email.size() <= 120))
         && validOptionalText(data.address, 300)
+        && validOptionalTextOrNull(data.get('location', null), 300)
+        && validNullablePattern(data.get('aadhaar', null), '^[0-9]{12}$')
+        && validNullablePattern(data.get('pan', null), '^[A-Z]{5}[0-9]{4}[A-Z]$')
+        && validNullablePattern(data.get('passportNumber', null), '^[A-Z0-9]{6,12}$')
+        && validNullablePattern(data.get('drivingLicence', null), '^[A-Z0-9][A-Z0-9 /-]{3,29}$')
+        && validNullablePattern(data.get('voterId', null), '^[A-Z0-9]{6,20}$')
         && validOptionalText(data.notes, 1000)
+        && (data.get('photoDataUrl', null) == null || (
+          data.get('photoDataUrl', null) is string
+          && data.get('photoDataUrl', null).size() <= 300000
+          && data.get('photoDataUrl', null).matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$')
+        ))
+        && data.get('customFields', []) is list
+        && data.get('customFields', []).size() <= 8
         && data.updatedBy == uid
         && data.updatedAt == request.time;
     }

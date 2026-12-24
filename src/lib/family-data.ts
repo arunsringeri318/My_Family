@@ -27,7 +27,7 @@ import type {
   FamilyReminder,
   RelationshipType,
 } from '@/types/domain';
-import type { BloodGroup } from '../shared/validation';
+import type { BloodGroup, CustomField, Gender } from '../shared/validation';
 
 /**
  * Stage 2 family-data operations. Like the Stage 1 actions these are client
@@ -54,16 +54,42 @@ function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
+function customFieldsFromDoc(value: unknown): CustomField[] {
+  if (!Array.isArray(value)) return [];
+  const fields: CustomField[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as Record<string, unknown>;
+    if (typeof item.label === 'string' && typeof item.value === 'string' && item.label && item.value) {
+      fields.push({ label: item.label, value: item.value });
+    }
+  }
+  return fields;
+}
+
 function memberFromDoc(id: string, data: DocumentData): FamilyMember {
   return {
     id,
     fullName: typeof data.fullName === 'string' ? data.fullName : '',
     bloodGroup: (typeof data.bloodGroup === 'string' ? data.bloodGroup : null) as BloodGroup | null,
+    gender: (typeof data.gender === 'string' ? data.gender : null) as Gender | null,
     dateOfBirth: stringOrNull(data.dateOfBirth),
+    anniversaryDate: stringOrNull(data.anniversaryDate),
+    nakshatra: stringOrNull(data.nakshatra),
+    raashi: stringOrNull(data.raashi),
+    qualification: stringOrNull(data.qualification),
     phone: stringOrNull(data.phone),
     email: stringOrNull(data.email),
     address: stringOrNull(data.address),
+    location: stringOrNull(data.location),
+    aadhaar: stringOrNull(data.aadhaar),
+    pan: stringOrNull(data.pan),
+    passportNumber: stringOrNull(data.passportNumber),
+    drivingLicence: stringOrNull(data.drivingLicence),
+    voterId: stringOrNull(data.voterId),
     notes: stringOrNull(data.notes),
+    photoDataUrl: stringOrNull(data.photoDataUrl),
+    customFields: customFieldsFromDoc(data.customFields),
     createdBy: typeof data.createdBy === 'string' ? data.createdBy : '',
     updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : '',
     createdAt: timestampToIso(data.createdAt),

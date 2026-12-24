@@ -89,35 +89,77 @@ describe('isDocumentId', () => {
 });
 
 describe('family member input validation', () => {
-  // Local import keeps the Stage 1 tests above unchanged.
+  const emptyMember = {
+    fullName: 'Asha Rao',
+    bloodGroup: null,
+    gender: null,
+    dateOfBirth: null,
+    anniversaryDate: null,
+    nakshatra: null,
+    raashi: null,
+    qualification: null,
+    phone: null,
+    email: null,
+    address: null,
+    location: null,
+    aadhaar: null,
+    pan: null,
+    passportNumber: null,
+    drivingLicence: null,
+    voterId: null,
+    notes: null,
+    photoDataUrl: null,
+    customFields: [],
+  };
+
   it('normalizes names, trims optional fields and accepts empty optionals', async () => {
     const { validateMemberInput } = await import('./validation');
     expect(
       validateMemberInput({
         fullName: '  Asha   Rao  ',
         bloodGroup: ' o+ ',
+        gender: 'Female',
         dateOfBirth: '1990-05-12',
+        anniversaryDate: '2015-11-20',
+        nakshatra: 'Rohini',
+        raashi: 'Vrishabha (Taurus)',
+        qualification: '  B.E.  ',
         phone: ' +91 98765 43210 ',
         email: ' Asha@Example.COM ',
         address: '  Mysuru  ',
+        location: '  Jayanagar, Bengaluru  ',
+        aadhaar: '1234 5678 9012',
+        pan: 'abcde1234f',
+        passportNumber: 'm1234567',
+        drivingLicence: 'ka01 2020 0012345',
+        voterId: 'abc 1234567',
         notes: '  ',
+        customFields: [{ label: '  Gotra ', value: ' Kashyapa ' }, { label: ' ', value: ' ' }],
       }),
     ).toEqual({
       ok: true,
       value: {
-        fullName: 'Asha Rao',
+        ...emptyMember,
         bloodGroup: 'O+',
+        gender: 'female',
         dateOfBirth: '1990-05-12',
+        anniversaryDate: '2015-11-20',
+        nakshatra: 'Rohini',
+        raashi: 'Vrishabha (Taurus)',
+        qualification: 'B.E.',
         phone: '+91 98765 43210',
         email: 'asha@example.com',
         address: 'Mysuru',
-        notes: null,
+        location: 'Jayanagar, Bengaluru',
+        aadhaar: '123456789012',
+        pan: 'ABCDE1234F',
+        passportNumber: 'M1234567',
+        drivingLicence: 'KA01 2020 0012345',
+        voterId: 'ABC1234567',
+        customFields: [{ label: 'Gotra', value: 'Kashyapa' }],
       },
     });
-    expect(validateMemberInput({ fullName: 'Asha Rao' })).toEqual({
-      ok: true,
-      value: { fullName: 'Asha Rao', bloodGroup: null, dateOfBirth: null, phone: null, email: null, address: null, notes: null },
-    });
+    expect(validateMemberInput({ fullName: 'Asha Rao' })).toEqual({ ok: true, value: emptyMember });
   });
 
   it('rejects empty names, impossible or future dates, bad phone/email and overlong text', async () => {
@@ -126,12 +168,44 @@ describe('family member input validation', () => {
     expect(validateMemberInput({ fullName: 'A'.repeat(81) }).ok).toBe(false);
     expect(validateMemberInput({ fullName: 'Asha', dateOfBirth: '1990-02-30' }).ok).toBe(false);
     expect(validateMemberInput({ fullName: 'Asha', dateOfBirth: '2999-01-01' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', anniversaryDate: '2999-01-01' }).ok).toBe(false);
     expect(validateMemberInput({ fullName: 'Asha', phone: 'call-me' }).ok).toBe(false);
     expect(validateMemberInput({ fullName: 'Asha', email: 'not-an-email' }).ok).toBe(false);
     expect(validateMemberInput({ fullName: 'Asha', notes: 'x'.repeat(1001) }).ok).toBe(false);
     expect(validateMemberInput({ fullName: 'Asha', bloodGroup: 'C+' }).ok).toBe(false);
     expect(validateMemberInput({ fullName: 'Asha', bloodGroup: 42 }).ok).toBe(false);
     expect(validateMemberInput(null).ok).toBe(false);
+  });
+
+  it('validates gender, astrology, identity documents and photo data', async () => {
+    const { validateMemberInput } = await import('./validation');
+    expect(validateMemberInput({ fullName: 'Asha', gender: 'unknown' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', nakshatra: 'Not a nakshatra' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', raashi: 'Ophiuchus' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', aadhaar: '12345' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', pan: '12345' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', passportNumber: 'A!' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', drivingLicence: '!' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', voterId: 'X' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', photoDataUrl: 'data:text/html;base64,AAAA' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', photoDataUrl: 'data:image/jpeg;base64,AAAA' }).ok).toBe(true);
+  });
+
+  it('validates custom field pairs, duplicates and limits', async () => {
+    const { validateMemberInput } = await import('./validation');
+    expect(validateMemberInput({ fullName: 'Asha', customFields: [{ label: 'Gotra', value: '' }] }).ok).toBe(false);
+    expect(
+      validateMemberInput({
+        fullName: 'Asha',
+        customFields: [
+          { label: 'Gotra', value: 'Kashyapa' },
+          { label: ' gotra ', value: 'Bharadwaja' },
+        ],
+      }).ok,
+    ).toBe(false);
+    const nine = Array.from({ length: 9 }, (_, index) => ({ label: `Field ${index}`, value: 'Value' }));
+    expect(validateMemberInput({ fullName: 'Asha', customFields: nine }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', customFields: 'not-a-list' }).ok).toBe(false);
   });
 });
 

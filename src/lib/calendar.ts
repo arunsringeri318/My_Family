@@ -86,6 +86,24 @@ export function buildUpcoming(
     });
   }
 
+  for (const member of members) {
+    if (!member.anniversaryDate) continue;
+    const parts = parseIsoParts(member.anniversaryDate);
+    if (!parts) continue;
+    const next = nextYearlyOccurrence(parts, base);
+    items.push({
+      key: `anniversary-${member.id}`,
+      kind: 'anniversary',
+      title: `${member.fullName}’s anniversary`,
+      subtitle: 'Anniversary',
+      date: member.anniversaryDate,
+      nextDate: toIso(next),
+      years: next.getFullYear() - parts.year,
+      eventId: null,
+      memberId: member.id,
+    });
+  }
+
   for (const event of events) {
     const parts = parseIsoParts(event.date);
     if (!parts) continue;

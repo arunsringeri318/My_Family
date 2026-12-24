@@ -1000,6 +1000,75 @@ describe('Stage 2 family profiles, relationships and events', () => {
     await assertFails(updateDoc(reminderRef, { done: true, updatedBy: 'memberA', updatedAt: serverTimestamp() }));
   });
 
+  it('stores extended profile details, custom fields and compressed photos safely', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const family = await bootstrap(owner);
+
+    const extended = profile(family.id, 'ownerA', {
+      gender: 'female',
+      anniversaryDate: '2015-11-20',
+      nakshatra: 'Rohini',
+      raashi: 'Vrishabha (Taurus)',
+      qualification: 'B.E.',
+      location: 'Jayanagar, Bengaluru',
+      aadhaar: '123456789012',
+      pan: 'ABCDE1234F',
+      passportNumber: 'M1234567',
+      drivingLicence: 'KA01 2020 0012345',
+      voterId: 'ABC1234567',
+      photoDataUrl: 'data:image/jpeg;base64,AAAA',
+      customFields: [{ label: 'Gotra', value: 'Kashyapa' }],
+    });
+    const extendedRef = doc(owner.db, 'families', family.id, 'members', 'p-extended');
+    await assertSucceeds(setDoc(extendedRef, extended));
+    const stored = (await getDoc(extendedRef)).data();
+    expect(stored?.gender).toBe('female');
+    expect(stored?.aadhaar).toBe('123456789012');
+    expect(stored?.customFields).toEqual([{ label: 'Gotra', value: 'Kashyapa' }]);
+    expect(stored?.photoDataUrl).toBe('data:image/jpeg;base64,AAAA');
+
+    const bad = (overrides: Record<string, unknown>) =>
+      setDoc(doc(owner.db, 'families', family.id, 'members', `bad-${Math.random().toString(36).slice(2)}`), {
+        ...extended,
+        ...overrides,
+      });
+
+    await assertFails(bad({ gender: 'robot' }));
+    await assertFails(bad({ anniversaryDate: '20-11-2015' }));
+    await assertFails(bad({ nakshatra: 'x'.repeat(61) }));
+    await assertFails(bad({ qualification: 'x'.repeat(121) }));
+    await assertFails(bad({ location: 'x'.repeat(301) }));
+    await assertFails(bad({ aadhaar: '12345' }));
+    await assertFails(bad({ pan: 'abcde1234f' }));
+    await assertFails(bad({ passportNumber: '!!' }));
+    await assertFails(bad({ drivingLicence: '!' }));
+    await assertFails(bad({ voterId: 'X' }));
+    await assertFails(bad({ photoDataUrl: 'data:image/svg+xml;base64,AAAA' }));
+    await assertFails(bad({ photoDataUrl: `data:image/jpeg;base64,${'A'.repeat(300001)}` }));
+    await assertFails(bad({ customFields: Array.from({ length: 9 }, (_, index) => ({ label: `F${index}`, value: 'V' })) }));
+    await assertFails(bad({ customFields: 'Gotra: Kashyapa' }));
+    await assertFails(bad({ unknownField: 'nope' }));
+
+    // Existing extended details can be edited by another active member.
+    const member = client('memberA', 'member@example.test');
+    await addMember(owner, member, 'member', family.id);
+    await assertSucceeds(
+      updateDoc(doc(member.db, 'families', family.id, 'members', 'p-extended'), {
+        qualification: 'M.Tech',
+        updatedBy: 'memberA',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    expect((await getDoc(extendedRef)).data()?.qualification).toBe('M.Tech');
+    await assertFails(
+      updateDoc(doc(member.db, 'families', family.id, 'members', 'p-extended'), {
+        photoDataUrl: 'data:image/svg+xml;base64,AAAA',
+        updatedBy: 'memberA',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+
   it('denies unknown collections and unauthenticated writes', async () => {
     const owner = client('ownerA', 'owner@example.test');
     const family = await bootstrap(owner);

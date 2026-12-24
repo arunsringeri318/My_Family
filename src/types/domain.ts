@@ -1,6 +1,6 @@
 export type FamilyRole = 'owner' | 'admin' | 'member';
 export type FamilyUserStatus = 'active' | 'disabled' | 'removed';
-import type { BloodGroup } from '../shared/validation';
+import type { BloodGroup, CustomField, Gender } from '../shared/validation';
 
 export type InviteRole = 'admin' | 'member';
 export type RelationshipType = 'parent' | 'spouse' | 'sibling';
@@ -61,11 +61,24 @@ export interface FamilyMember {
   id: string;
   fullName: string;
   bloodGroup: BloodGroup | null;
+  gender: Gender | null;
   dateOfBirth: string | null;
+  anniversaryDate: string | null;
+  nakshatra: string | null;
+  raashi: string | null;
+  qualification: string | null;
   phone: string | null;
   email: string | null;
   address: string | null;
+  location: string | null;
+  aadhaar: string | null;
+  pan: string | null;
+  passportNumber: string | null;
+  drivingLicence: string | null;
+  voterId: string | null;
   notes: string | null;
+  photoDataUrl: string | null;
+  customFields: CustomField[];
   createdBy: string;
   updatedBy: string;
   createdAt: string | null;

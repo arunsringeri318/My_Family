@@ -436,11 +436,24 @@ describe('Stage 2 family data flows', () => {
       familyId: family.id,
       fullName: 'Asha Rao',
       bloodGroup: 'O+',
+      gender: 'female',
       dateOfBirth: '1990-05-12',
+      anniversaryDate: '2015-11-20',
+      nakshatra: 'Rohini',
+      raashi: 'Vrishabha (Taurus)',
+      qualification: 'B.E.',
       phone: null,
       email: null,
       address: null,
+      location: null,
+      aadhaar: null,
+      pan: null,
+      passportNumber: null,
+      drivingLicence: null,
+      voterId: null,
       notes: null,
+      photoDataUrl: 'data:image/jpeg;base64,AAAA',
+      customFields: [{ label: 'Gotra', value: 'Kashyapa' }],
       createdBy: uid,
       updatedBy: uid,
       createdAt: serverTimestamp(),
@@ -507,6 +520,8 @@ describe('Stage 2 family data flows', () => {
     expect(remindersSnap.size).toBe(1);
     expect((await getDoc(profileRef)).data()?.fullName).toBe('Asha Rao');
     expect((await getDoc(profileRef)).data()?.bloodGroup).toBe('O+');
+    expect((await getDoc(profileRef)).data()?.nakshatra).toBe('Rohini');
+    expect((await getDoc(profileRef)).data()?.customFields).toEqual([{ label: 'Gotra', value: 'Kashyapa' }]);
     expect((await getDoc(reminderRef)).data()?.done).toBe(true);
 
     // Unknown collections remain denied.

@@ -212,12 +212,12 @@ export function CalendarPage() {
             {event?.notes ? ` · ${event.notes}` : ''}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            {item.kind === 'birthday' ? (
+            {item.kind === 'birthday' || (item.kind === 'anniversary' && item.memberId) ? (
               <Link
                 to="/family"
                 className="inline-flex min-h-8 items-center rounded-lg text-xs font-bold text-brand-strong underline-offset-4 hover:underline"
               >
-                Manage birthday in Family
+                {item.kind === 'birthday' ? 'Manage birthday in Family' : 'Manage anniversary in Family'}
               </Link>
             ) : (
               event && (

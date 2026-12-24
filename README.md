@@ -8,14 +8,14 @@ This repository contains **Stage 1** plus the first Spark-compatible **Stage 2**
 - Owner family bootstrap (one family per account)
 - Email-bound, single-use invitations and acceptance
 - Owner / Admin / Member roles, pausing, restoring, removing, re-inviting and ownership transfer
-- **Stage 2 profiles:** add, edit and delete family member profiles (name, blood group, birthday, phone, email, address, notes)
+- **Stage 2 profiles:** add, edit and delete family member profiles with photo (compressed in-browser and stored in Firestore), name, gender, blood group, birthday, anniversary, Nakshatra, Raashi, qualification, phone, email, address, Google Maps location, optional identity documents (Aadhaar, PAN, passport, driving licence, voter ID), notes and up to 8 custom fields
 - **Stage 2 family tree:** parent, spouse and sibling relationships with cycle/duplicate checks and a generation view
-- **Stage 2 calendar:** birthdays derived from profiles plus yearly anniversaries and one-time custom events
+- **Stage 2 calendar:** birthdays and anniversaries derived from profiles plus yearly custom events and one-time custom events
 - **Stage 2 reminders:** family to-do reminders with a date, optional time, notes, complete/restore and delete
 - Firestore security rules that enforce every privileged change, plus real dashboard, family, tree, calendar and access-management screens
 - Unit tests, Firestore rules tests and emulator-backed Auth + Firestore integration tests
 
-Still not built: private documents/photo uploads and push/browser-notification reminders (reminders are shown inside the app). File uploads need a storage plan (Cloud Storage requires the Blaze plan); those features are intentionally left for a later milestone.
+Still not built: private document uploads and push/browser-notification reminders (reminders are shown inside the app). Profile photos are resized and compressed in the browser and stored in the member's Firestore document, so no Cloud Storage/Blaze plan is needed; larger document uploads would need a storage plan.
 
 ---
 
