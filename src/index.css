@@ -1,0 +1,176 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/plus-jakarta-sans';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+:root {
+  color-scheme: light;
+  --canvas: #fbf8f5;
+  --surface: #ffffff;
+  --surface-2: #fff7ed;
+  --surface-3: #f5eee7;
+  --ink: #231b16;
+  --ink-soft: #4a3d35;
+  --muted: #7d6d63;
+  --line: #eadfd5;
+  --line-strong: #d9c9bc;
+  --brand: #ea580c;
+  --brand-strong: #c2410c;
+  --brand-soft: #ffedd5;
+  --brand-contrast: #ffffff;
+  --accent: #e11d48;
+  --accent-soft: #ffe4e6;
+  --success: #15803d;
+  --success-soft: #dcfce7;
+  --danger: #dc2626;
+  --danger-soft: #fee2e2;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --shadow-card: 0 1px 2px rgb(61 36 18 / 0.04), 0 12px 32px -18px rgb(61 36 18 / 0.18);
+  --shadow-float: 0 18px 40px -14px rgb(124 45 18 / 0.45);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #14100e;
+  --surface: #1e1815;
+  --surface-2: #2a1f19;
+  --surface-3: #32271f;
+  --ink: #f9f2ec;
+  --ink-soft: #e3d5ca;
+  --muted: #b7a79c;
+  --line: #382c25;
+  --line-strong: #4a3a30;
+  --brand: #fb923c;
+  --brand-strong: #fdba74;
+  --brand-soft: #3a2114;
+  --brand-contrast: #1c1009;
+  --accent: #fb7185;
+  --accent-soft: #3f1821;
+  --success: #4ade80;
+  --success-soft: #12301f;
+  --danger: #f87171;
+  --danger-soft: #3b1717;
+  --warning: #fbbf24;
+  --warning-soft: #38280c;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.25), 0 18px 38px -20px rgb(0 0 0 / 0.7);
+  --shadow-float: 0 18px 40px -14px rgb(0 0 0 / 0.75);
+}
+
+@theme inline {
+  --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-contrast: var(--brand-contrast);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --shadow-card: var(--shadow-card);
+  --shadow-float: var(--shadow-float);
+}
+
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100dvh;
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-feature-settings: 'ss01' on, 'cv11' on;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  #root {
+    min-height: 100dvh;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: var(--brand-soft);
+    color: var(--ink);
+  }
+}
+
+@layer utilities {
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .bg-brand-gradient {
+    background-image: linear-gradient(135deg, #f97316 0%, #ea580c 45%, #e11d48 100%);
+  }
+  .bg-mesh {
+    background-image:
+      radial-gradient(at 8% 8%, rgb(251 146 60 / 0.2) 0px, transparent 42%),
+      radial-gradient(at 92% 12%, rgb(225 29 72 / 0.14) 0px, transparent 40%),
+      radial-gradient(at 55% 95%, rgb(234 88 12 / 0.1) 0px, transparent 46%);
+  }
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .safe-top {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .text-balance {
+    text-wrap: balance;
+  }
+  .text-pretty {
+    text-wrap: pretty;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

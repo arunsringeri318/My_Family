@@ -1,0 +1,48 @@
+rules_version = '2';
+
+// My Family — Cloud Storage security rules (Stage 1)
+//
+// Family files are private and live under:
+//   families/{familyId}/members/{memberId}/{allPaths=**}
+//
+// Only active members of the same family can read or write those files. The
+// membership check reads the caller's own familyUsers document in Firestore,
+// so revoking or pausing access takes effect immediately for Storage too.
+// Stage 2 adds the upload UI and stricter per-folder rules; no files are
+// uploaded in Stage 1.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function membershipPath() {
+      return /databases/(default)/documents/familyUsers/$(request.auth.uid);
+    }
+
+    function isActiveMember(familyId) {
+      return signedIn()
+        && firestore.exists(membershipPath())
+        && firestore.get(membershipPath()).data.familyId == familyId
+        && firestore.get(membershipPath()).data.status == 'active';
+    }
+
+    function isAllowedFile() {
+      return request.resource.size <= 25 * 1024 * 1024
+        && request.resource.contentType.matches('^(image/.*|application/pdf|text/plain)$');
+    }
+
+    match /families/{familyId}/members/{memberId}/{allPaths=**} {
+      allow read: if isActiveMember(familyId);
+      allow create, update: if isActiveMember(familyId) && isAllowedFile();
+      allow delete: if isActiveMember(familyId);
+    }
+
+    // Everything outside a family's private folder is denied.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

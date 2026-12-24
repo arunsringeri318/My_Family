@@ -1,0 +1,97 @@
+rules_version = '2';
+
+// My Family — Cloud Firestore security rules (Stage 1)
+//
+// Layout
+//   familyUsers/{userId}                         one login -> one family membership (owner/admin/member)
+//   families/{familyId}                          family settings; managers may edit a few validated fields
+//   families/{familyId}/directory/{userId}       display directory used by the access screen (server-written)
+//   families/{familyId}/members/{memberId}       reserved for Stage 2 profiles (read-only for active members)
+//   invitations/{invitationId}                   invitations (server-written, readable by family managers)
+//
+// Every privileged write (bootstrap, invitations, accepting, role/status changes,
+// ownership transfer) runs in Cloud Functions with the Admin SDK, which bypasses
+// these rules. The browser can only read its own membership, read its family's
+// data and update family settings as an active owner/admin.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function userPath() {
+      return /databases/$(database)/documents/familyUsers/$(request.auth.uid);
+    }
+
+    function membership() {
+      return get(userPath()).data;
+    }
+
+    function isActiveMember(familyId) {
+      return signedIn()
+        && exists(userPath())
+        && membership().familyId == familyId
+        && membership().status == 'active';
+    }
+
+    function isManager(familyId) {
+      return isActiveMember(familyId) && membership().role in ['owner', 'admin'];
+    }
+
+    // A login belongs to at most one family; only Cloud Functions write this.
+    match /familyUsers/{userId} {
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+
+    match /families/{familyId} {
+      allow get, list: if isActiveMember(familyId);
+      allow create, delete: if false;
+
+      // Owners and admins may edit family details from Settings; nothing else
+      // (ids, ownership, audit creation fields, soft-delete marker) can change.
+      allow update: if isManager(familyId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'currencyCode', 'adultAgeThreshold', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.currencyCode is string
+        && request.resource.data.currencyCode.matches('^[A-Z]{3}$')
+        && request.resource.data.adultAgeThreshold is int
+        && request.resource.data.adultAgeThreshold >= 1
+        && request.resource.data.adultAgeThreshold <= 120
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // Directory entries are written only by Cloud Functions. Active members of
+    // the same family can read them (names and roles are shared family info).
+    match /families/{familyId}/directory/{userId} {
+      allow get, list: if isActiveMember(familyId);
+      allow write: if false;
+    }
+
+    // Stage 2 will store family member profiles here. Stage 1 only reserves the
+    // path and keeps it private to active members of the same family.
+    match /families/{familyId}/members/{memberId} {
+      allow get, list: if isActiveMember(familyId);
+      allow write: if false;
+    }
+
+    // Invitations are created, accepted and revoked by Cloud Functions only.
+    // Managers can read invitations that belong to their own family.
+    match /invitations/{invitationId} {
+      allow get, list: if signedIn() && isManager(resource.data.familyId);
+      allow write: if false;
+    }
+
+    // Deny everything that is not explicitly allowed above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

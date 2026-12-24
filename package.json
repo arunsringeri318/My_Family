@@ -1,0 +1,52 @@
+{
+  "name": "my-family",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b --pretty false && tsc -p functions/tsconfig.json --noEmit --pretty false",
+    "typecheck:functions": "tsc -p functions/tsconfig.json --noEmit --pretty false",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-my-family \"vitest run --config vitest.rules.config.ts\"",
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:rules && pnpm test:integration && pnpm build",
+    "preview": "vite preview",
+    "test:integration": "pnpm --filter @my-family/functions build && firebase emulators:exec --only auth,firestore,functions --project demo-my-family \"vitest run --config vitest.integration.config.ts\"",
+    "emulators": "pnpm --filter @my-family/functions build && firebase emulators:start --only auth,firestore,functions,storage --project demo-my-family"
+  },
+  "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "firebase": "^13.5.1",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "firebase-tools": "^16.0.1",
+    "globals": "^17.15.1",
+    "jsdom": "^31.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@12.22.0"
+}

@@ -1,0 +1,392 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { collection, getCountFromServer, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
+import {
+  ArrowRight,
+  CalendarHeart,
+  Check,
+  Circle,
+  Cloud,
+  KeyRound,
+  MailPlus,
+  RefreshCw,
+  ShieldCheck,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import { Alert, Badge, Button, Card, EmptyState, PageHeader, Spinner } from '@/components/ui';
+import { useAuth } from '@/features/auth/auth-context';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { ROLE_LABEL, friendlyEmailName, pluralize } from '@/lib/format';
+import { getFirebaseDb } from '@/lib/firebase';
+import { canManageAccess, type FamilyCounts } from '@/types/domain';
+
+function greeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+export function HomePage() {
+  const location = useLocation();
+  const { user, membership, refreshMembership } = useAuth();
+  const online = useOnlineStatus();
+  const family = membership?.family;
+  const role = membership?.role;
+  const manager = canManageAccess(role);
+  const justJoined = Boolean((location.state as { justJoined?: boolean } | null)?.justJoined);
+
+  const [counts, setCounts] = useState<FamilyCounts | null>(null);
+  const [countsLoading, setCountsLoading] = useState(true);
+  const [countsError, setCountsError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
+
+  const loadCounts = useCallback(async () => {
+    if (!family) return;
+    setCountsLoading(true);
+    setCountsError(null);
+    try {
+      const db = getFirebaseDb();
+      const nowMs = Date.now();
+      const [profilesResult, loginsResult, invitesResult] = await Promise.all([
+        getCountFromServer(collection(db, 'families', family.id, 'members')),
+        getCountFromServer(
+          query(collection(db, 'families', family.id, 'directory'), where('status', '==', 'active')),
+        ),
+        manager
+          ? getDocs(
+              query(
+                collection(db, 'invitations'),
+                where('familyId', '==', family.id),
+                orderBy('createdAt', 'desc'),
+                limit(50),
+              ),
+            )
+          : Promise.resolve(null),
+      ]);
+
+      // Pending invitations are derived from the recent list so no extra
+      // composite index (or privileged read for plain members) is required.
+      let pendingInvitations = 0;
+      if (invitesResult) {
+        pendingInvitations = invitesResult.docs.filter((snapshot) => {
+          if (snapshot.get('acceptedAt') != null || snapshot.get('revokedAt') != null) return false;
+          const expiresAt: unknown = snapshot.get('expiresAt');
+          const expiresMs =
+            expiresAt && typeof (expiresAt as { toMillis?: () => number }).toMillis === 'function'
+              ? (expiresAt as { toMillis: () => number }).toMillis()
+              : 0;
+          return expiresMs > nowMs;
+        }).length;
+      }
+
+      setCounts({
+        profiles: profilesResult.data().count,
+        logins: loginsResult.data().count,
+        pendingInvitations,
+      });
+    } catch (error) {
+      console.error('[home] overview query failed', error);
+      setCountsError('We could not refresh your family overview. Check your connection and try again.');
+    } finally {
+      setCountsLoading(false);
+    }
+  }, [family, manager]);
+
+  useEffect(() => {
+    // Fetching the overview from Firestore when the family changes or the user refreshes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadCounts();
+  }, [loadCounts, reloadToken]);
+
+  if (!family || !role) return null;
+
+  const firstName = friendlyEmailName(user?.email);
+  const inviteHref = '/settings/access?invite=1';
+
+  return (
+    <div className="space-y-6">
+      {justJoined && (
+        <Alert tone="success" title={`Welcome to ${family.name}!`}>
+          Your account is active. {manager ? 'Invite the rest of the family whenever you’re ready.' : 'You can now explore your family space.'}
+        </Alert>
+      )}
+
+      {/* Hero */}
+      <section className="bg-brand-gradient relative overflow-hidden rounded-[1.75rem] p-6 text-white shadow-float sm:p-8">
+        <div className="pointer-events-none absolute -top-16 -right-10 h-56 w-56 rounded-full bg-white/15 blur-2xl" aria-hidden="true" />
+        <div className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-rose-950/25 blur-3xl" aria-hidden="true" />
+        <div className="relative flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <div className="min-w-0">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1.5 text-xs font-bold ring-1 ring-white/20 backdrop-blur">
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              {family.name} · Private family space
+            </div>
+            <h1 className="text-balance text-[1.75rem] leading-tight font-extrabold tracking-tight sm:text-4xl">
+              {greeting()}, {firstName}.
+            </h1>
+            <p className="mt-3 max-w-xl text-pretty text-sm leading-relaxed text-white/85 sm:text-[0.95rem]">
+              This is your family’s own corner of the internet — set up, private, and ready for the people who matter.
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+            {manager ? (
+              <Link
+                to={inviteHref}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-sm font-extrabold text-brand-strong shadow-lg transition-transform hover:-translate-y-0.5"
+              >
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                Invite family
+              </Link>
+            ) : (
+              <Link
+                to="/family"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-sm font-extrabold text-brand-strong shadow-lg transition-transform hover:-translate-y-0.5"
+              >
+                <Users className="h-4 w-4" aria-hidden="true" />
+                Visit Family
+              </Link>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {countsError && (
+        <Alert
+          tone="error"
+          action={
+            <Button variant="secondary" size="sm" onClick={() => setReloadToken((value) => value + 1)} loading={countsLoading}>
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Try again
+            </Button>
+          }
+        >
+          {countsError}
+        </Alert>
+      )}
+
+      {/* Stats */}
+      <section aria-label="Family overview" className="grid gap-3 sm:grid-cols-3 sm:gap-4">
+        <Card className="p-4 sm:p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold tracking-wide text-muted uppercase">Family profiles</p>
+              <p className="mt-2 text-3xl font-extrabold tracking-tight text-ink">
+                {countsLoading && !counts ? '—' : (counts?.profiles ?? 0)}
+              </p>
+            </div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand-soft text-brand-strong">
+              <Users className="h-5 w-5" aria-hidden="true" />
+            </div>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-muted">Belonging to {family.name}</p>
+        </Card>
+
+        <Card className="p-4 sm:p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold tracking-wide text-muted uppercase">Active logins</p>
+              <p className="mt-2 text-3xl font-extrabold tracking-tight text-ink">
+                {countsLoading && !counts ? '—' : (counts?.logins ?? 0)}
+              </p>
+            </div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+              <KeyRound className="h-5 w-5" aria-hidden="true" />
+            </div>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-muted">People who can sign in right now</p>
+        </Card>
+
+        {manager ? (
+          <Card className="p-4 sm:p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold tracking-wide text-muted uppercase">Pending invites</p>
+                <p className="mt-2 text-3xl font-extrabold tracking-tight text-ink">
+                  {countsLoading && !counts ? '—' : (counts?.pendingInvitations ?? 0)}
+                </p>
+              </div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-success-soft text-success">
+                <MailPlus className="h-5 w-5" aria-hidden="true" />
+              </div>
+            </div>
+            <Link
+              to="/settings/access"
+              className="mt-2 inline-flex items-center gap-1 rounded-lg text-xs font-bold text-brand-strong underline-offset-4 hover:underline"
+            >
+              Manage access
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </Card>
+        ) : (
+          <Card className="p-4 sm:p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold tracking-wide text-muted uppercase">Your access</p>
+                <div className="mt-2.5">
+                  <Badge tone="success">Active</Badge>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-success-soft text-success">
+                <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+              </div>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-muted">Signed in as {ROLE_LABEL[role]}</p>
+          </Card>
+        )}
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+        {/* Getting started */}
+        <Card className="p-5 sm:p-6">
+          <PageHeader eyebrow="Setup" title="Your family, step by step" />
+          <ol className="mt-5 space-y-4">
+            <li className="flex gap-3.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success-soft text-success">
+                <Check className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-extrabold text-ink">Create your family space</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                  {family.name} is set up, with your account as {ROLE_LABEL[role]}.
+                </p>
+              </div>
+            </li>
+
+            <li className="flex gap-3.5">
+              <span
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                  (counts?.logins ?? 1) > 1 || (counts?.pendingInvitations ?? 0) > 0
+                    ? 'bg-success-soft text-success'
+                    : 'bg-brand-soft text-brand-strong'
+                }`}
+              >
+                <Check className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-extrabold text-ink">Invite the other family users</p>
+                  {counts && counts.logins > 1 && <Badge tone="success">{pluralize(counts.logins, 'login')}</Badge>}
+                </div>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                  {manager
+                    ? counts && counts.pendingInvitations > 0
+                      ? `${pluralize(counts.pendingInvitations, 'invitation is', 'invitations are')} waiting to be accepted.`
+                      : 'Each person gets their own login by verified email. Only invite people who need access.'
+                    : 'An owner or admin can invite more family users whenever needed.'}
+                </p>
+                {manager && (!counts || counts.logins <= 1) && (
+                  <Link
+                    to={inviteHref}
+                    className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-brand-soft px-3 py-1.5 text-xs font-extrabold text-brand-strong transition-colors hover:brightness-95"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    Send the first invitation
+                  </Link>
+                )}
+              </div>
+            </li>
+
+            <li className="flex gap-3.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-3 text-muted">
+                <Circle className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-extrabold text-ink">Add the 11 family profiles</p>
+                  <Badge tone="neutral">Coming next</Badge>
+                </div>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                  Photos, contact details, relationships and medical notes — with offline support — are the next
+                  milestone.
+                </p>
+              </div>
+            </li>
+
+            <li className="flex gap-3.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-3 text-muted">
+                <Circle className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-extrabold text-ink">Birthdays, documents &amp; expenses</p>
+                  <Badge tone="neutral">Planned</Badge>
+                </div>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                  A family tree, reminders, private files and shared costs will build on this foundation.
+                </p>
+              </div>
+            </li>
+          </ol>
+        </Card>
+
+        <div className="space-y-6">
+          <Card>
+            <div className="flex items-center justify-between px-5 pt-5">
+              <PageHeader eyebrow="Calendar" title="Coming up" />
+              <CalendarHeart className="h-5 w-5 text-brand" aria-hidden="true" />
+            </div>
+            <EmptyState
+              icon={CalendarHeart}
+              title="No events to show yet"
+              description="Upcoming birthdays, anniversaries and family events will appear here once the calendar is added. Nothing is pre-filled."
+            />
+          </Card>
+
+          <Card className="p-5 sm:p-6">
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-success-soft text-success">
+                <Cloud className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-extrabold text-ink">Cloud account</h2>
+                <p className="mt-1 text-xs leading-relaxed text-muted">
+                  {online
+                    ? 'Connected. Sign-in, invitations and access changes are saved straight to your private Firebase project.'
+                    : 'You are offline. You can look around, but invitations and access changes need a connection.'}
+                </p>
+                <p className="mt-3 rounded-xl bg-surface-2 px-3 py-2 text-[0.7rem] leading-relaxed font-semibold text-ink-soft">
+                  Offline editing and automatic sync are planned for the sync milestone. Until then, save changes while
+                  online.
+                </p>
+                <div className="mt-3 flex items-center gap-2 text-[0.7rem] font-bold text-success">
+                  {countsLoading ? <Spinner className="h-3.5 w-3.5" /> : <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />}
+                  {online ? 'Online' : 'Offline'}
+                </div>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+
+      {/* Quick add */}
+      {manager && (
+        <Link
+          to={inviteHref}
+          aria-label="Quick add: invite a family member"
+          className="bg-brand-gradient fixed right-4 bottom-24 z-30 inline-flex min-h-14 items-center gap-2 rounded-full px-5 text-sm font-extrabold text-white shadow-float transition-transform hover:-translate-y-0.5 active:translate-y-0 lg:right-8 lg:bottom-8"
+        >
+          <UserPlus className="h-5 w-5" aria-hidden="true" />
+          <span className="hidden sm:inline">Invite</span>
+        </Link>
+      )}
+
+      {/* Touch-friendly refresh on small screens, kept subtle */}
+      <div className="flex justify-center lg:hidden">
+        <button
+          type="button"
+          onClick={() => {
+            setReloadToken((value) => value + 1);
+            void refreshMembership().catch(() => undefined);
+          }}
+          disabled={countsLoading}
+          className="inline-flex min-h-10 items-center gap-2 rounded-xl px-3 text-xs font-bold text-muted hover:text-ink disabled:opacity-60"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${countsLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+          Refresh overview
+        </button>
+      </div>
+    </div>
+  );
+}
