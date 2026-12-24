@@ -895,6 +895,111 @@ describe('Stage 2 family profiles, relationships and events', () => {
     await assertFails(updateDoc(eventRef, { title: 'Paused edit', updatedBy: 'memberA', updatedAt: serverTimestamp() }));
   });
 
+  function reminderDoc(familyId: string, uid: string, overrides: Record<string, unknown> = {}) {
+    return {
+      familyId,
+      title: 'Grandpa’s check-up',
+      date: '2027-01-15',
+      time: '09:30',
+      notes: 'Bring reports',
+      done: false,
+      createdBy: uid,
+      updatedBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  it('stores valid blood groups on profiles and keeps legacy profiles editable', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const family = await bootstrap(owner);
+
+    const withBloodRef = doc(owner.db, 'families', family.id, 'members', 'p-blood');
+    await assertSucceeds(setDoc(withBloodRef, profile(family.id, 'ownerA', { bloodGroup: 'O+' })));
+    expect((await getDoc(withBloodRef)).data()?.bloodGroup).toBe('O+');
+
+    await assertFails(setDoc(doc(owner.db, 'families', family.id, 'members', 'p-bad'), profile(family.id, 'ownerA', { bloodGroup: 'C+' })));
+    await assertFails(setDoc(doc(owner.db, 'families', family.id, 'members', 'p-bad2'), profile(family.id, 'ownerA', { bloodGroup: 42 })));
+
+    // A profile created before bloodGroup existed can still be edited.
+    const legacyRef = doc(owner.db, 'families', family.id, 'members', 'p-legacy');
+    await assertSucceeds(setDoc(legacyRef, profile(family.id, 'ownerA')));
+    await assertSucceeds(updateDoc(legacyRef, { fullName: 'Legacy Updated', updatedBy: 'ownerA', updatedAt: serverTimestamp() }));
+    await assertSucceeds(
+      updateDoc(legacyRef, { bloodGroup: 'AB-', updatedBy: 'ownerA', updatedAt: serverTimestamp() }),
+    );
+    expect((await getDoc(legacyRef)).data()?.bloodGroup).toBe('AB-');
+    await assertFails(updateDoc(legacyRef, { bloodGroup: 'X', updatedBy: 'ownerA', updatedAt: serverTimestamp() }));
+  });
+
+  it('validates reminders and keeps them private to active members', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const member = client('memberA', 'member@example.test');
+    const member2 = client('memberB', 'memberb@example.test');
+    const outsider = client('outsider', 'outsider@example.test');
+    const family = await bootstrap(owner);
+    await addMember(owner, member, 'member', family.id);
+    await addMember(owner, member2, 'member', family.id);
+
+    const reminderRef = doc(member.db, 'families', family.id, 'reminders', 'rem1');
+    await assertSucceeds(setDoc(reminderRef, reminderDoc(family.id, 'memberA')));
+    await assertSucceeds(
+      setDoc(
+        doc(member.db, 'families', family.id, 'reminders', 'rem2'),
+        reminderDoc(family.id, 'memberA', { title: 'Pay electricity bill', date: '2027-02-01', time: null, notes: null }),
+      ),
+    );
+
+    await assertSucceeds(getDoc(doc(owner.db, 'families', family.id, 'reminders', 'rem1')));
+    await assertSucceeds(getDocs(collection(owner.db, 'families', family.id, 'reminders')));
+    await assertFails(getDoc(doc(outsider.db, 'families', family.id, 'reminders', 'rem1')));
+    await assertFails(getDoc(doc(guest(), 'families', family.id, 'reminders', 'rem1')));
+
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'reminders', 'bad1'), reminderDoc(family.id, 'memberA', { title: '' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'reminders', 'bad2'), reminderDoc(family.id, 'memberA', { date: '2025-13-40' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'reminders', 'bad3'), reminderDoc(family.id, 'memberA', { time: '25:00' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'reminders', 'bad4'), reminderDoc(family.id, 'memberA', { done: true })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'reminders', 'bad5'), reminderDoc(family.id, 'memberA', { notes: 'x'.repeat(501) })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'reminders', 'bad6'), reminderDoc(family.id, 'memberA', { createdBy: 'ownerA' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'reminders', 'bad7'), { ...reminderDoc(family.id, 'memberA'), extra: true }));
+    await assertFails(setDoc(doc(outsider.db, 'families', family.id, 'reminders', 'bad8'), reminderDoc(family.id, 'outsider')));
+
+    // Any active member can edit or complete a reminder; audit fields stay intact.
+    await assertSucceeds(
+      updateDoc(reminderRef, { title: 'Check-up moved', updatedBy: 'memberA', updatedAt: serverTimestamp() }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(member2.db, 'families', family.id, 'reminders', 'rem1'), {
+        done: true,
+        updatedBy: 'memberB',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    expect((await getDoc(reminderRef)).data()?.done).toBe(true);
+    await assertFails(updateDoc(reminderRef, { done: true, createdBy: 'ownerA', updatedBy: 'memberA', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(reminderRef, { done: 'yes', updatedBy: 'memberA', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(reminderRef, { done: false, updatedBy: 'ownerA', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(outsider.db, 'families', family.id, 'reminders', 'rem1'), { done: false, updatedBy: 'outsider', updatedAt: serverTimestamp() }));
+
+    // Only the creator or a manager can delete a reminder.
+    await assertFails(deleteDoc(doc(member2.db, 'families', family.id, 'reminders', 'rem1')));
+    await assertFails(deleteDoc(doc(outsider.db, 'families', family.id, 'reminders', 'rem1')));
+    await assertSucceeds(deleteDoc(doc(owner.db, 'families', family.id, 'reminders', 'rem1')));
+    await assertSucceeds(deleteDoc(doc(member.db, 'families', family.id, 'reminders', 'rem2')));
+
+    // Paused members lose access immediately.
+    await assertSucceeds(setDoc(reminderRef, reminderDoc(family.id, 'memberA')));
+    await actions.manageFamilyUser(owner.db, owner.actor, {
+      action: 'set_status',
+      familyId: family.id,
+      targetUserId: 'memberA',
+      status: 'disabled',
+    });
+    await assertFails(getDoc(reminderRef));
+    await assertFails(updateDoc(reminderRef, { done: true, updatedBy: 'memberA', updatedAt: serverTimestamp() }));
+  });
+
   it('denies unknown collections and unauthenticated writes', async () => {
     const owner = client('ownerA', 'owner@example.test');
     const family = await bootstrap(owner);

@@ -1,5 +1,7 @@
 export type FamilyRole = 'owner' | 'admin' | 'member';
 export type FamilyUserStatus = 'active' | 'disabled' | 'removed';
+import type { BloodGroup } from '../shared/validation';
+
 export type InviteRole = 'admin' | 'member';
 export type RelationshipType = 'parent' | 'spouse' | 'sibling';
 export type FamilyEventType = 'anniversary' | 'custom';
@@ -58,6 +60,7 @@ export function canManageAccess(role: FamilyRole | undefined | null): boolean {
 export interface FamilyMember {
   id: string;
   fullName: string;
+  bloodGroup: BloodGroup | null;
   dateOfBirth: string | null;
   phone: string | null;
   email: string | null;
@@ -85,6 +88,20 @@ export interface FamilyEvent {
   type: FamilyEventType;
   recurring: boolean;
   notes: string | null;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+
+export interface FamilyReminder {
+  id: string;
+  title: string;
+  date: string;
+  time: string | null;
+  notes: string | null;
+  done: boolean;
   createdBy: string;
   updatedBy: string;
   createdAt: string | null;

@@ -22,6 +22,7 @@ import { HomePage } from '@/pages/HomePage';
 import { MembershipErrorPage } from '@/pages/MembershipErrorPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { OnboardingPage } from '@/pages/OnboardingPage';
+import { RemindersPage } from '@/pages/RemindersPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { SetupRequiredPage } from '@/pages/SetupRequiredPage';
 import { TreePage } from '@/pages/TreePage';
@@ -133,6 +134,7 @@ function AppRoutes() {
           <Route path="family" element={<FamilyPage />} />
           <Route path="tree" element={<TreePage />} />
           <Route path="calendar" element={<CalendarPage />} />
+          <Route path="reminders" element={<RemindersPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="settings/access" element={<FamilyAccessPage />} />
           <Route path="*" element={<NotFoundPage />} />

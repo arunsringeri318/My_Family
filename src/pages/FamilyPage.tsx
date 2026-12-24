@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   Cake,
+  Droplet,
   Mail,
   MapPin,
   Pencil,
@@ -22,6 +23,7 @@ import {
   Field,
   Input,
   PageHeader,
+  Select,
   Spinner,
   Textarea,
 } from '@/components/ui';
@@ -34,10 +36,12 @@ import {
   loadFamilyMembers,
   updateFamilyMember,
 } from '@/lib/family-data';
+import { BLOOD_GROUPS } from '@/shared/validation';
 import { canManageAccess, type FamilyMember } from '@/types/domain';
 
 interface MemberFormState {
   fullName: string;
+  bloodGroup: string;
   dateOfBirth: string;
   phone: string;
   email: string;
@@ -47,6 +51,7 @@ interface MemberFormState {
 
 const EMPTY_FORM: MemberFormState = {
   fullName: '',
+  bloodGroup: '',
   dateOfBirth: '',
   phone: '',
   email: '',
@@ -57,6 +62,7 @@ const EMPTY_FORM: MemberFormState = {
 function formFromMember(member: FamilyMember): MemberFormState {
   return {
     fullName: member.fullName,
+    bloodGroup: member.bloodGroup ?? '',
     dateOfBirth: member.dateOfBirth ?? '',
     phone: member.phone ?? '',
     email: member.email ?? '',
@@ -239,6 +245,20 @@ export function FamilyPage() {
             </Field>
 
             <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Blood group" htmlFor="member-blood" optional hint="Shown on the profile for quick reference in emergencies.">
+                <Select
+                  id="member-blood"
+                  value={form.bloodGroup}
+                  onChange={(event) => updateField('bloodGroup', event.target.value)}
+                >
+                  <option value="">Not added</option>
+                  {BLOOD_GROUPS.map((group) => (
+                    <option key={group} value={group}>
+                      {group}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
               <Field label="Date of birth" htmlFor="member-dob" optional hint="Used for birthday reminders in the calendar.">
                 <Input
                   id="member-dob"
@@ -367,7 +387,15 @@ export function FamilyPage() {
                       {initialsForName(member.fullName)}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h3 className="truncate text-base font-extrabold text-ink">{member.fullName}</h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="truncate text-base font-extrabold text-ink">{member.fullName}</h3>
+                        {member.bloodGroup && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-danger-soft px-2 py-0.5 text-[0.68rem] font-extrabold text-danger">
+                            <Droplet className="h-3 w-3" aria-hidden="true" />
+                            {member.bloodGroup}
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-0.5 text-xs font-semibold text-muted">
                         {member.dateOfBirth
                           ? `${formatIsoDate(member.dateOfBirth, { day: 'numeric', month: 'long', year: 'numeric' })}${age !== null ? ` · ${pluralize(age, 'year')}` : ''}`
@@ -402,6 +430,15 @@ export function FamilyPage() {
                   </div>
 
                   <dl className="mt-4 space-y-2 text-sm">
+                    {member.bloodGroup && (
+                      <div className="flex items-start gap-2.5">
+                        <Droplet className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
+                        <div>
+                          <dt className="sr-only">Blood group</dt>
+                          <dd className="text-ink-soft">Blood group {member.bloodGroup}</dd>
+                        </div>
+                      </div>
+                    )}
                     {member.dateOfBirth && (
                       <div className="flex items-start gap-2.5">
                         <Cake className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
@@ -447,7 +484,7 @@ export function FamilyPage() {
                         </div>
                       </div>
                     )}
-                    {!member.phone && !member.email && !member.address && !member.notes && !member.dateOfBirth && (
+                    {!member.phone && !member.email && !member.address && !member.notes && !member.dateOfBirth && !member.bloodGroup && (
                       <p className="text-xs text-muted">No contact details or notes added yet.</p>
                     )}
                   </dl>

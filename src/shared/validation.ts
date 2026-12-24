@@ -104,12 +104,18 @@ export const MEMBER_ADDRESS_MAX = 300;
 export const MEMBER_NOTES_MAX = 1000;
 export const EVENT_TITLE_MAX = 80;
 export const EVENT_NOTES_MAX = 500;
+export const REMINDER_TITLE_MAX = 80;
+export const REMINDER_NOTES_MAX = 500;
+
+export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
+export type BloodGroup = (typeof BLOOD_GROUPS)[number];
 
 export type RelationshipType = 'parent' | 'spouse' | 'sibling';
 export type FamilyEventType = 'anniversary' | 'custom';
 
 export interface MemberInput {
   fullName: string;
+  bloodGroup: BloodGroup | null;
   dateOfBirth: string | null;
   phone: string | null;
   email: string | null;
@@ -128,6 +134,13 @@ export interface FamilyEventInput {
   date: string;
   type: FamilyEventType;
   recurring: boolean;
+  notes: string | null;
+}
+
+export interface ReminderInput {
+  title: string;
+  date: string;
+  time: string | null;
   notes: string | null;
 }
 
@@ -184,6 +197,17 @@ export function validateMemberInput(input: unknown): ValidationResult<MemberInpu
     return { ok: false, error: 'Enter a real date of birth.' };
   }
 
+  let bloodGroup: BloodGroup | null = null;
+  if (typeof record.bloodGroup === 'string' && record.bloodGroup.trim() !== '') {
+    const candidate = record.bloodGroup.trim().toUpperCase();
+    if (!(BLOOD_GROUPS as readonly string[]).includes(candidate)) {
+      return { ok: false, error: 'Choose a valid blood group.' };
+    }
+    bloodGroup = candidate as BloodGroup;
+  } else if (record.bloodGroup !== undefined && record.bloodGroup !== null && record.bloodGroup !== '') {
+    return { ok: false, error: 'Choose a valid blood group.' };
+  }
+
   const phone = cleanText(record.phone, MEMBER_PHONE_MAX);
   if (phone === 'too-long') return { ok: false, error: `Use ${MEMBER_PHONE_MAX} characters or fewer for the phone number.` };
   if (phone !== null && !PHONE_PATTERN.test(phone)) {
@@ -206,7 +230,7 @@ export function validateMemberInput(input: unknown): ValidationResult<MemberInpu
   const notes = cleanText(record.notes, MEMBER_NOTES_MAX);
   if (notes === 'too-long') return { ok: false, error: `Use ${MEMBER_NOTES_MAX} characters or fewer for notes.` };
 
-  return { ok: true, value: { fullName, dateOfBirth, phone, email, address, notes } };
+  return { ok: true, value: { fullName, bloodGroup, dateOfBirth, phone, email, address, notes } };
 }
 
 export function validateRelationshipInput(input: unknown): ValidationResult<RelationshipInput> {
@@ -249,4 +273,34 @@ export function validateFamilyEventInput(input: unknown): ValidationResult<Famil
   const notes = cleanText(record.notes, EVENT_NOTES_MAX);
   if (notes === 'too-long') return { ok: false, error: `Use ${EVENT_NOTES_MAX} characters or fewer for notes.` };
   return { ok: true, value: { title, date, type, recurring, notes } };
+}
+
+
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function validateReminderInput(input: unknown): ValidationResult<ReminderInput> {
+  if (typeof input !== 'object' || input === null) {
+    return { ok: false, error: 'Invalid reminder details.' };
+  }
+  const record = input as Record<string, unknown>;
+  const title = typeof record.title === 'string' ? record.title.trim().replace(/\s+/g, ' ') : '';
+  if (!title) return { ok: false, error: 'Enter a reminder title.' };
+  if (title.length > REMINDER_TITLE_MAX) {
+    return { ok: false, error: `Use ${REMINDER_TITLE_MAX} characters or fewer for the reminder title.` };
+  }
+  const date = typeof record.date === 'string' ? record.date.trim() : '';
+  if (!isValidIsoDate(date)) return { ok: false, error: 'Enter a real reminder date.' };
+
+  let time: string | null = null;
+  if (typeof record.time === 'string' && record.time.trim() !== '') {
+    time = record.time.trim();
+    if (!TIME_PATTERN.test(time)) return { ok: false, error: 'Enter a valid time in 24-hour HH:MM format.' };
+  } else if (record.time !== undefined && record.time !== null && record.time !== '') {
+    return { ok: false, error: 'Enter a valid time in 24-hour HH:MM format.' };
+  }
+
+  const notes = cleanText(record.notes, REMINDER_NOTES_MAX);
+  if (notes === 'too-long') return { ok: false, error: `Use ${REMINDER_NOTES_MAX} characters or fewer for notes.` };
+
+  return { ok: true, value: { title, date, time, notes } };
 }

@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { collection, getCountFromServer, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
 import {
   ArrowRight,
+  BellRing,
   CalendarHeart,
   Check,
   Circle,
@@ -329,20 +330,29 @@ export function HomePage() {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-extrabold text-ink">Birthdays, family tree &amp; events</p>
+                  <p className="text-sm font-extrabold text-ink">Birthdays, tree, events &amp; reminders</p>
                   <Badge tone="brand">New</Badge>
                 </div>
                 <p className="mt-0.5 text-xs leading-relaxed text-muted">
-                  Birthdays come from profiles; anniversaries and custom events live in Calendar. Private files and
-                  shared expenses are planned for later.
+                  Birthdays come from profiles; anniversaries and events live in Calendar; family to-dos live in
+                  Reminders. Private files are planned for later.
                 </p>
-                <Link
-                  to="/calendar"
-                  className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-brand-soft px-3 py-1.5 text-xs font-extrabold text-brand-strong transition-colors hover:brightness-95"
-                >
-                  <CalendarHeart className="h-3.5 w-3.5" aria-hidden="true" />
-                  Open Calendar
-                </Link>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Link
+                    to="/calendar"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-brand-soft px-3 py-1.5 text-xs font-extrabold text-brand-strong transition-colors hover:brightness-95"
+                  >
+                    <CalendarHeart className="h-3.5 w-3.5" aria-hidden="true" />
+                    Open Calendar
+                  </Link>
+                  <Link
+                    to="/reminders"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-brand-soft px-3 py-1.5 text-xs font-extrabold text-brand-strong transition-colors hover:brightness-95"
+                  >
+                    <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
+                    Open Reminders
+                  </Link>
+                </div>
               </div>
             </li>
           </ol>
@@ -357,15 +367,24 @@ export function HomePage() {
             <EmptyState
               icon={CalendarHeart}
               title="Family calendar"
-              description="Upcoming birthdays from profiles, yearly anniversaries and custom family events are gathered in Calendar."
+              description="Upcoming birthdays from profiles, yearly anniversaries and custom family events are gathered in Calendar. Family to-dos live in Reminders."
               action={
-                <Link
-                  to="/calendar"
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-brand-soft px-4 text-sm font-extrabold text-brand-strong transition-colors hover:brightness-95"
-                >
-                  <CalendarHeart className="h-4 w-4" aria-hidden="true" />
-                  Open Calendar
-                </Link>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Link
+                    to="/calendar"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-brand-soft px-4 text-sm font-extrabold text-brand-strong transition-colors hover:brightness-95"
+                  >
+                    <CalendarHeart className="h-4 w-4" aria-hidden="true" />
+                    Open Calendar
+                  </Link>
+                  <Link
+                    to="/reminders"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-line-strong bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
+                  >
+                    <BellRing className="h-4 w-4" aria-hidden="true" />
+                    Open Reminders
+                  </Link>
+                </div>
               }
             />
           </Card>

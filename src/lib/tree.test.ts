@@ -11,6 +11,7 @@ function member(id: string, fullName: string): FamilyMember {
   return {
     id,
     fullName,
+    bloodGroup: null,
     dateOfBirth: null,
     phone: null,
     email: null,

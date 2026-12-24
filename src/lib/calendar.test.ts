@@ -6,6 +6,7 @@ function member(id: string, fullName: string, dateOfBirth: string | null): Famil
   return {
     id,
     fullName,
+    bloodGroup: null,
     dateOfBirth,
     phone: null,
     email: null,

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
+  BellRing,
   CalendarDays,
   Home,
   LogOut,
@@ -28,6 +29,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/family', label: 'Family', icon: Users },
   { to: '/tree', label: 'Tree', icon: Network },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
+  { to: '/reminders', label: 'Reminders', icon: BellRing },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
@@ -155,7 +157,7 @@ export function AppShell() {
           aria-label="Primary"
           className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line/80 bg-surface/95 px-2 pt-1.5 shadow-[0_-8px_30px_-18px_rgb(61_36_18/0.35)] backdrop-blur-xl lg:hidden"
         >
-          <div className="mx-auto grid max-w-lg grid-cols-5">
+          <div className="mx-auto grid max-w-lg grid-cols-6">
             {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
               <NavLink key={to} to={to} end={end} className={mobileLinkClass}>
                 <Icon className="h-5 w-5" aria-hidden="true" />

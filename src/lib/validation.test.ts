@@ -95,6 +95,7 @@ describe('family member input validation', () => {
     expect(
       validateMemberInput({
         fullName: '  Asha   Rao  ',
+        bloodGroup: ' o+ ',
         dateOfBirth: '1990-05-12',
         phone: ' +91 98765 43210 ',
         email: ' Asha@Example.COM ',
@@ -105,6 +106,7 @@ describe('family member input validation', () => {
       ok: true,
       value: {
         fullName: 'Asha Rao',
+        bloodGroup: 'O+',
         dateOfBirth: '1990-05-12',
         phone: '+91 98765 43210',
         email: 'asha@example.com',
@@ -114,7 +116,7 @@ describe('family member input validation', () => {
     });
     expect(validateMemberInput({ fullName: 'Asha Rao' })).toEqual({
       ok: true,
-      value: { fullName: 'Asha Rao', dateOfBirth: null, phone: null, email: null, address: null, notes: null },
+      value: { fullName: 'Asha Rao', bloodGroup: null, dateOfBirth: null, phone: null, email: null, address: null, notes: null },
     });
   });
 
@@ -127,6 +129,8 @@ describe('family member input validation', () => {
     expect(validateMemberInput({ fullName: 'Asha', phone: 'call-me' }).ok).toBe(false);
     expect(validateMemberInput({ fullName: 'Asha', email: 'not-an-email' }).ok).toBe(false);
     expect(validateMemberInput({ fullName: 'Asha', notes: 'x'.repeat(1001) }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', bloodGroup: 'C+' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', bloodGroup: 42 }).ok).toBe(false);
     expect(validateMemberInput(null).ok).toBe(false);
   });
 });
@@ -159,5 +163,32 @@ describe('relationship and event input validation', () => {
     expect(validateFamilyEventInput({ title: '', date: '2027-01-10', type: 'custom' }).ok).toBe(false);
     expect(validateFamilyEventInput({ title: 'X', date: '2027-02-29', type: 'custom' }).ok).toBe(false);
     expect(validateFamilyEventInput({ title: 'X', date: '2027-01-10', type: 'birthday' }).ok).toBe(false);
+  });
+});
+
+
+describe('reminder input validation', () => {
+  it('accepts a reminder with or without a time and normalizes text', async () => {
+    const { validateReminderInput } = await import('./validation');
+    expect(
+      validateReminderInput({ title: '  Grandpa’s   check-up ', date: '2027-01-15', time: '09:30', notes: ' Bring reports ' }),
+    ).toEqual({
+      ok: true,
+      value: { title: 'Grandpa’s check-up', date: '2027-01-15', time: '09:30', notes: 'Bring reports' },
+    });
+    expect(validateReminderInput({ title: 'Pay bill', date: '2027-01-15', time: '', notes: ' ' })).toEqual({
+      ok: true,
+      value: { title: 'Pay bill', date: '2027-01-15', time: null, notes: null },
+    });
+  });
+
+  it('rejects empty titles, impossible dates, bad times and overlong text', async () => {
+    const { validateReminderInput } = await import('./validation');
+    expect(validateReminderInput({ title: '', date: '2027-01-15' }).ok).toBe(false);
+    expect(validateReminderInput({ title: 'X', date: '2027-02-29' }).ok).toBe(false);
+    expect(validateReminderInput({ title: 'X', date: '2027-01-15', time: '24:00' }).ok).toBe(false);
+    expect(validateReminderInput({ title: 'X', date: '2027-01-15', time: '9am' }).ok).toBe(false);
+    expect(validateReminderInput({ title: 'X', date: '2027-01-15', notes: 'x'.repeat(501) }).ok).toBe(false);
+    expect(validateReminderInput(null).ok).toBe(false);
   });
 });

@@ -8,13 +8,14 @@ This repository contains **Stage 1** plus the first Spark-compatible **Stage 2**
 - Owner family bootstrap (one family per account)
 - Email-bound, single-use invitations and acceptance
 - Owner / Admin / Member roles, pausing, restoring, removing, re-inviting and ownership transfer
-- **Stage 2 profiles:** add, edit and delete family member profiles (name, birthday, phone, email, address, notes)
+- **Stage 2 profiles:** add, edit and delete family member profiles (name, blood group, birthday, phone, email, address, notes)
 - **Stage 2 family tree:** parent, spouse and sibling relationships with cycle/duplicate checks and a generation view
 - **Stage 2 calendar:** birthdays derived from profiles plus yearly anniversaries and one-time custom events
+- **Stage 2 reminders:** family to-do reminders with a date, optional time, notes, complete/restore and delete
 - Firestore security rules that enforce every privileged change, plus real dashboard, family, tree, calendar and access-management screens
 - Unit tests, Firestore rules tests and emulator-backed Auth + Firestore integration tests
 
-Still not built: money/expense tracking, private documents/photo uploads and reminders. File uploads need a storage plan (Cloud Storage requires the Blaze plan); those features are intentionally left for a later Stage 2 milestone.
+Still not built: private documents/photo uploads and push/browser-notification reminders (reminders are shown inside the app). File uploads need a storage plan (Cloud Storage requires the Blaze plan); those features are intentionally left for a later milestone.
 
 ---
 
@@ -41,6 +42,7 @@ Stage 1 runs entirely on the **Firebase Spark (free) plan**: no Cloud Functions 
 | `families/{familyId}/members/{memberId}` | Any active member creates/updates; creator or a manager deletes | Active members of that family |
 | `families/{familyId}/relationships/{relationshipId}` | Any active member creates; creator or a manager deletes (immutable) | Active members of that family |
 | `families/{familyId}/events/{eventId}` | Any active member creates/updates; creator or a manager deletes | Active members of that family |
+| `families/{familyId}/reminders/{reminderId}` | Any active member creates/updates; creator or a manager deletes | Active members of that family |
 | `invitations/{invitationId}` | Active Owners/Admins create and revoke; the invited user accepts | The exact invited verified email, or active Owners/Admins of that family |
 
 Every other document is denied by default.
@@ -70,7 +72,7 @@ Errors carry a stable code (for example `invitation_expired`) that the UI maps t
 - **Role and status changes stay in sync**: only active Owners/Admins may change another non-Owner account; Admins cannot change other Admins; the Owner cannot be changed except through ownership transfer; membership and directory entries must agree after the commit. A removed member cannot be restored directly — a fresh invitation is required.
 - **Ownership transfer is atomic**: the family's `ownerId`, the new Owner's membership/directory, and the old Owner's Admin membership/directory all change in one commit, and only the current Owner may perform it.
 - **Invitations cannot be tampered with**: only pending invitations can be revoked by managers, and only the invitee can mark one accepted.
-- **Stage 2 data is family-private**: profiles, relationships and events are readable and writable only by active members of that family while verified. Every write is shape-checked (field names, lengths, date formats, allowed types), audit fields cannot be spoofed, profile/event `familyId`, `createdBy` and `createdAt` are immutable, relationships must reference two existing profiles in the same family, and only the creator or an Owner/Admin can delete. Deleting a profile does not automatically delete relationships that mention it; the UI lists them so they can be cleaned up.
+- **Stage 2 data is family-private**: profiles, relationships and events are readable and writable only by active members of that family while verified. Every write is shape-checked (field names, lengths, date formats, allowed types), audit fields cannot be spoofed, profile/event/reminder `familyId`, `createdBy` and `createdAt` are immutable, relationships must reference two existing profiles in the same family, and only the creator or an Owner/Admin can delete. Deleting a profile does not automatically delete relationships that mention it; the UI lists them so they can be cleaned up.
 
 Firestore rules are not a substitute for backups or server-side secrets, but for this scope they enforce the same authorization boundaries the old callables covered. The client performs the same checks first only to show friendly messages and to avoid pointless writes.
 
@@ -276,4 +278,4 @@ Repository configuration (GitHub → Settings → Secrets and variables → Acti
 
 ## Stage 2 progress and what is not built yet
 
-Implemented in the first Stage 2 slice: family profiles, relationships/family tree and the calendar (birthdays, anniversaries, custom events), with rules, unit tests, rules tests and integration coverage. Profile photos, money/expense tracking, private documents and browser reminders are not implemented yet. File uploads will need a storage plan (Cloud Storage requires the Blaze plan) or another approach when that milestone starts.
+Implemented so far: family profiles (including blood group), relationships/family tree, the calendar (birthdays, anniversaries, custom events) and family reminders, with rules, unit tests, rules tests and integration coverage. Profile photos and private documents are not implemented yet. File uploads will need a storage plan (Cloud Storage requires the Blaze plan) or another approach when that milestone starts. Money/expense tracking is intentionally not planned.

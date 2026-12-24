@@ -27,6 +27,7 @@ import {
   getDocs,
   getFirestore,
   serverTimestamp,
+  updateDoc,
   type Firestore,
 } from 'firebase/firestore';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -434,6 +435,7 @@ describe('Stage 2 family data flows', () => {
     const profileRef = await addDoc(collection(owner.db, 'families', family.id, 'members'), {
       familyId: family.id,
       fullName: 'Asha Rao',
+      bloodGroup: 'O+',
       dateOfBirth: '1990-05-12',
       phone: null,
       email: null,
@@ -479,15 +481,33 @@ describe('Stage 2 family data flows', () => {
       updatedAt: serverTimestamp(),
     });
 
-    const [membersSnap, relationshipsSnap, eventsSnap] = await Promise.all([
+    const reminderRef = await addDoc(collection(owner.db, 'families', family.id, 'reminders'), {
+      familyId: family.id,
+      title: 'Grandpa’s check-up',
+      date: '2027-01-15',
+      time: '09:30',
+      notes: null,
+      done: false,
+      createdBy: uid,
+      updatedBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await updateDoc(reminderRef, { done: true, updatedBy: uid, updatedAt: serverTimestamp() });
+
+    const [membersSnap, relationshipsSnap, eventsSnap, remindersSnap] = await Promise.all([
       getDocs(collection(owner.db, 'families', family.id, 'members')),
       getDocs(collection(owner.db, 'families', family.id, 'relationships')),
       getDocs(collection(owner.db, 'families', family.id, 'events')),
+      getDocs(collection(owner.db, 'families', family.id, 'reminders')),
     ]);
     expect(membersSnap.size).toBe(2);
     expect(relationshipsSnap.size).toBe(1);
     expect(eventsSnap.size).toBe(1);
+    expect(remindersSnap.size).toBe(1);
     expect((await getDoc(profileRef)).data()?.fullName).toBe('Asha Rao');
+    expect((await getDoc(profileRef)).data()?.bloodGroup).toBe('O+');
+    expect((await getDoc(reminderRef)).data()?.done).toBe(true);
 
     // Unknown collections remain denied.
     await expect(

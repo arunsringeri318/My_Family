@@ -16,6 +16,7 @@ import {
   validateFamilyEventInput,
   validateMemberInput,
   validateRelationshipInput,
+  validateReminderInput,
 } from '../shared/validation';
 import { getFirebaseAuth, getFirebaseDb } from './firebase';
 import type {
@@ -23,8 +24,10 @@ import type {
   FamilyEventType,
   FamilyMember,
   FamilyRelationship,
+  FamilyReminder,
   RelationshipType,
 } from '@/types/domain';
+import type { BloodGroup } from '../shared/validation';
 
 /**
  * Stage 2 family-data operations. Like the Stage 1 actions these are client
@@ -55,6 +58,7 @@ function memberFromDoc(id: string, data: DocumentData): FamilyMember {
   return {
     id,
     fullName: typeof data.fullName === 'string' ? data.fullName : '',
+    bloodGroup: (typeof data.bloodGroup === 'string' ? data.bloodGroup : null) as BloodGroup | null,
     dateOfBirth: stringOrNull(data.dateOfBirth),
     phone: stringOrNull(data.phone),
     email: stringOrNull(data.email),
@@ -86,6 +90,21 @@ function eventFromDoc(id: string, data: DocumentData): FamilyEvent {
     type: (data.type === 'anniversary' ? 'anniversary' : 'custom') as FamilyEventType,
     recurring: data.recurring === true,
     notes: stringOrNull(data.notes),
+    createdBy: typeof data.createdBy === 'string' ? data.createdBy : '',
+    updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : '',
+    createdAt: timestampToIso(data.createdAt),
+    updatedAt: timestampToIso(data.updatedAt),
+  };
+}
+
+function reminderFromDoc(id: string, data: DocumentData): FamilyReminder {
+  return {
+    id,
+    title: typeof data.title === 'string' ? data.title : '',
+    date: typeof data.date === 'string' ? data.date : '',
+    time: stringOrNull(data.time),
+    notes: stringOrNull(data.notes),
+    done: data.done === true,
     createdBy: typeof data.createdBy === 'string' ? data.createdBy : '',
     updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : '',
     createdAt: timestampToIso(data.createdAt),
@@ -201,4 +220,56 @@ export async function deleteFamilyEvent(familyId: string, eventId: string): Prom
   currentUid();
   const db = getFirebaseDb();
   await deleteDoc(doc(db, 'families', familyId, 'events', eventId));
+}
+
+
+export async function loadFamilyReminders(familyId: string): Promise<FamilyReminder[]> {
+  const db = getFirebaseDb();
+  const snapshot = await getDocs(query(familyCollection(db, familyId, 'reminders'), orderBy('date')));
+  return snapshot.docs.map((item) => reminderFromDoc(item.id, item.data()));
+}
+
+export async function createFamilyReminder(familyId: string, input: unknown): Promise<string> {
+  const parsed = validateReminderInput(input);
+  if (!parsed.ok) throw new Error(parsed.error);
+  const uid = currentUid();
+  const db = getFirebaseDb();
+  const created = await addDoc(familyCollection(db, familyId, 'reminders'), {
+    familyId,
+    ...parsed.value,
+    done: false,
+    createdBy: uid,
+    updatedBy: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return created.id;
+}
+
+export async function updateFamilyReminder(familyId: string, reminderId: string, input: unknown): Promise<void> {
+  const parsed = validateReminderInput(input);
+  if (!parsed.ok) throw new Error(parsed.error);
+  const uid = currentUid();
+  const db = getFirebaseDb();
+  await updateDoc(doc(db, 'families', familyId, 'reminders', reminderId), {
+    ...parsed.value,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function setFamilyReminderDone(familyId: string, reminderId: string, done: boolean): Promise<void> {
+  const uid = currentUid();
+  const db = getFirebaseDb();
+  await updateDoc(doc(db, 'families', familyId, 'reminders', reminderId), {
+    done,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function deleteFamilyReminder(familyId: string, reminderId: string): Promise<void> {
+  currentUid();
+  const db = getFirebaseDb();
+  await deleteDoc(doc(db, 'families', familyId, 'reminders', reminderId));
 }
