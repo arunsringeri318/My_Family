@@ -6,7 +6,9 @@ rules_version = '2';
 //   familyUsers/{userId}                         one login -> one family membership (owner/admin/member)
 //   families/{familyId}                          family settings and current ownerId
 //   families/{familyId}/directory/{userId}       display directory used by the access screen
-//   families/{familyId}/members/{memberId}       reserved for Stage 2 profiles (read-only for active members)
+//   families/{familyId}/members/{memberId}       family member profiles
+//   families/{familyId}/relationships/{id}       parent / spouse / sibling links between profiles
+//   families/{familyId}/events/{eventId}         anniversaries and custom calendar events
 //   invitations/{invitationId}                   email-bound single-use invitations
 //
 // The app has no Cloud Functions, so these rules are the authority for every
@@ -121,6 +123,62 @@ service cloud.firestore {
         && getAfter(directoryPath(familyId, userId)).data.status == membershipAfter(userId).status
         && getAfter(directoryPath(familyId, userId)).data.joinedAt == membershipAfter(userId).joinedAt
         && getAfter(directoryPath(familyId, userId)).data.updatedAt == membershipAfter(userId).updatedAt;
+    }
+
+    function memberPath(familyId, memberId) {
+      return /databases/$(database)/documents/families/$(familyId)/members/$(memberId);
+    }
+
+    function validOptionalText(value, maxSize) {
+      return value == null || (value is string && value.size() <= maxSize);
+    }
+
+    function validIsoDate(value) {
+      return value is string
+        && value.matches('^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function validMemberData(data, familyId, uid) {
+      return data.familyId == familyId
+        && data.fullName is string
+        && data.fullName.size() >= 1
+        && data.fullName.size() <= 80
+        && (data.dateOfBirth == null || validIsoDate(data.dateOfBirth))
+        && validOptionalText(data.phone, 30)
+        && (data.email == null || (data.email is string && validEmail(data.email) && data.email.size() <= 120))
+        && validOptionalText(data.address, 300)
+        && validOptionalText(data.notes, 1000)
+        && data.updatedBy == uid
+        && data.updatedAt == request.time;
+    }
+
+    function validRelationshipData(data, familyId, uid) {
+      return data.familyId == familyId
+        && data.type in ['parent', 'spouse', 'sibling']
+        && data.fromMemberId is string
+        && data.fromMemberId.matches('^[A-Za-z0-9_-]{1,128}$')
+        && data.toMemberId is string
+        && data.toMemberId.matches('^[A-Za-z0-9_-]{1,128}$')
+        && data.fromMemberId != data.toMemberId
+        && exists(memberPath(familyId, data.fromMemberId))
+        && exists(memberPath(familyId, data.toMemberId))
+        && data.createdBy == uid
+        && data.createdAt == request.time;
+    }
+
+    function validEventData(data, familyId, uid) {
+      return data.familyId == familyId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 80
+        && validIsoDate(data.date)
+        && (
+          (data.type == 'anniversary' && data.recurring == true)
+          || (data.type == 'custom' && data.recurring == false)
+        )
+        && validOptionalText(data.notes, 500)
+        && data.updatedBy == uid
+        && data.updatedAt == request.time;
     }
 
     // One login -> one membership. The browser may only create its own
@@ -402,11 +460,85 @@ service cloud.firestore {
       );
     }
 
-    // Stage 2 will store family member profiles here. Stage 1 only reserves the
-    // path and keeps it private to active members of the same family.
+    // Family member profiles: readable and editable by active members of the
+    // same family. Only the creator or a manager can delete a profile.
     match /families/{familyId}/members/{memberId} {
       allow get, list: if isActiveMember(familyId);
-      allow write: if false;
+
+      allow create: if verified()
+        && isActiveMember(familyId)
+        && hasKeys(request.resource.data, [
+          'familyId', 'fullName', 'dateOfBirth', 'phone', 'email', 'address', 'notes',
+          'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && validMemberData(request.resource.data, familyId, request.auth.uid);
+
+      allow update: if verified()
+        && isActiveMember(familyId)
+        && resource.data.familyId == familyId
+        && hasKeys(request.resource.data, [
+          'familyId', 'fullName', 'dateOfBirth', 'phone', 'email', 'address', 'notes',
+          'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validMemberData(request.resource.data, familyId, request.auth.uid);
+
+      allow delete: if verified()
+        && isActiveMember(familyId)
+        && (resource.data.createdBy == request.auth.uid || isManager(familyId));
+    }
+
+    // Relationships are immutable links between two profiles in the same
+    // family; changing one means deleting it and adding the new link.
+    match /families/{familyId}/relationships/{relationshipId} {
+      allow get, list: if isActiveMember(familyId);
+
+      allow create: if verified()
+        && isActiveMember(familyId)
+        && hasKeys(request.resource.data, [
+          'familyId', 'fromMemberId', 'toMemberId', 'type', 'createdBy', 'createdAt'
+        ])
+        && validRelationshipData(request.resource.data, familyId, request.auth.uid);
+
+      allow update: if false;
+
+      allow delete: if verified()
+        && isActiveMember(familyId)
+        && (resource.data.createdBy == request.auth.uid || isManager(familyId));
+    }
+
+    // Calendar events: anniversaries (yearly) and custom events (one-time).
+    // Birthdays are derived from member profiles rather than stored twice.
+    match /families/{familyId}/events/{eventId} {
+      allow get, list: if isActiveMember(familyId);
+
+      allow create: if verified()
+        && isActiveMember(familyId)
+        && hasKeys(request.resource.data, [
+          'familyId', 'title', 'date', 'type', 'recurring', 'notes',
+          'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && validEventData(request.resource.data, familyId, request.auth.uid);
+
+      allow update: if verified()
+        && isActiveMember(familyId)
+        && resource.data.familyId == familyId
+        && hasKeys(request.resource.data, [
+          'familyId', 'title', 'date', 'type', 'recurring', 'notes',
+          'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validEventData(request.resource.data, familyId, request.auth.uid);
+
+      allow delete: if verified()
+        && isActiveMember(familyId)
+        && (resource.data.createdBy == request.auth.uid || isManager(familyId));
     }
 
     // Invitations: managers can create/read/revoke invitations for their own

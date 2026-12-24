@@ -87,3 +87,77 @@ describe('isDocumentId', () => {
     expect(isDocumentId(null)).toBe(false);
   });
 });
+
+describe('family member input validation', () => {
+  // Local import keeps the Stage 1 tests above unchanged.
+  it('normalizes names, trims optional fields and accepts empty optionals', async () => {
+    const { validateMemberInput } = await import('./validation');
+    expect(
+      validateMemberInput({
+        fullName: '  Asha   Rao  ',
+        dateOfBirth: '1990-05-12',
+        phone: ' +91 98765 43210 ',
+        email: ' Asha@Example.COM ',
+        address: '  Mysuru  ',
+        notes: '  ',
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        fullName: 'Asha Rao',
+        dateOfBirth: '1990-05-12',
+        phone: '+91 98765 43210',
+        email: 'asha@example.com',
+        address: 'Mysuru',
+        notes: null,
+      },
+    });
+    expect(validateMemberInput({ fullName: 'Asha Rao' })).toEqual({
+      ok: true,
+      value: { fullName: 'Asha Rao', dateOfBirth: null, phone: null, email: null, address: null, notes: null },
+    });
+  });
+
+  it('rejects empty names, impossible or future dates, bad phone/email and overlong text', async () => {
+    const { validateMemberInput } = await import('./validation');
+    expect(validateMemberInput({ fullName: '   ' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'A'.repeat(81) }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', dateOfBirth: '1990-02-30' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', dateOfBirth: '2999-01-01' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', phone: 'call-me' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', email: 'not-an-email' }).ok).toBe(false);
+    expect(validateMemberInput({ fullName: 'Asha', notes: 'x'.repeat(1001) }).ok).toBe(false);
+    expect(validateMemberInput(null).ok).toBe(false);
+  });
+});
+
+describe('relationship and event input validation', () => {
+  it('validates relationship endpoints and types', async () => {
+    const { validateRelationshipInput } = await import('./validation');
+    expect(validateRelationshipInput({ fromMemberId: 'p1', toMemberId: 'p2', type: 'parent' })).toEqual({
+      ok: true,
+      value: { fromMemberId: 'p1', toMemberId: 'p2', type: 'parent' },
+    });
+    expect(validateRelationshipInput({ fromMemberId: 'p1', toMemberId: 'p1', type: 'parent' }).ok).toBe(false);
+    expect(validateRelationshipInput({ fromMemberId: 'p1', toMemberId: 'p2', type: 'cousin' }).ok).toBe(false);
+    expect(validateRelationshipInput({ fromMemberId: 'bad/id', toMemberId: 'p2', type: 'spouse' }).ok).toBe(false);
+    expect(validateRelationshipInput(null).ok).toBe(false);
+  });
+
+  it('derives recurring for anniversaries and validates event dates', async () => {
+    const { validateFamilyEventInput } = await import('./validation');
+    expect(
+      validateFamilyEventInput({ title: '  Wedding   anniversary ', date: '2015-11-20', type: 'anniversary', notes: ' ' }),
+    ).toEqual({
+      ok: true,
+      value: { title: 'Wedding anniversary', date: '2015-11-20', type: 'anniversary', recurring: true, notes: null },
+    });
+    expect(validateFamilyEventInput({ title: 'Reunion', date: '2027-01-10', type: 'custom' })).toEqual({
+      ok: true,
+      value: { title: 'Reunion', date: '2027-01-10', type: 'custom', recurring: false, notes: null },
+    });
+    expect(validateFamilyEventInput({ title: '', date: '2027-01-10', type: 'custom' }).ok).toBe(false);
+    expect(validateFamilyEventInput({ title: 'X', date: '2027-02-29', type: 'custom' }).ok).toBe(false);
+    expect(validateFamilyEventInput({ title: 'X', date: '2027-01-10', type: 'birthday' }).ok).toBe(false);
+  });
+});

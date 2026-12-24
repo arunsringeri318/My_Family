@@ -92,3 +92,161 @@ export function validateInvitationInput(input: unknown): ValidationResult<Invita
 
   return { ok: true, value: { email, role, expiresInDays } };
 }
+
+// ---------------------------------------------------------------------------
+// Stage 2: family profiles, relationships and calendar events
+// ---------------------------------------------------------------------------
+
+export const MEMBER_NAME_MAX = 80;
+export const MEMBER_PHONE_MAX = 30;
+export const MEMBER_EMAIL_MAX = 120;
+export const MEMBER_ADDRESS_MAX = 300;
+export const MEMBER_NOTES_MAX = 1000;
+export const EVENT_TITLE_MAX = 80;
+export const EVENT_NOTES_MAX = 500;
+
+export type RelationshipType = 'parent' | 'spouse' | 'sibling';
+export type FamilyEventType = 'anniversary' | 'custom';
+
+export interface MemberInput {
+  fullName: string;
+  dateOfBirth: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  notes: string | null;
+}
+
+export interface RelationshipInput {
+  fromMemberId: string;
+  toMemberId: string;
+  type: RelationshipType;
+}
+
+export interface FamilyEventInput {
+  title: string;
+  date: string;
+  type: FamilyEventType;
+  recurring: boolean;
+  notes: string | null;
+}
+
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const PHONE_PATTERN = /^[0-9+()\-.\s]{3,30}$/;
+
+function todayIso(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/** True for a real calendar date in YYYY-MM-DD form. */
+export function isValidIsoDate(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const match = ISO_DATE_PATTERN.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}
+
+function cleanText(value: unknown, max: number): string | null | 'too-long' {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') return 'too-long';
+  const text = value.trim().replace(/[ \t]+/g, ' ');
+  if (!text) return null;
+  if (text.length > max) return 'too-long';
+  return text;
+}
+
+export function validateMemberInput(input: unknown): ValidationResult<MemberInput> {
+  if (typeof input !== 'object' || input === null) {
+    return { ok: false, error: 'Invalid family member details.' };
+  }
+  const record = input as Record<string, unknown>;
+
+  const fullName = typeof record.fullName === 'string' ? record.fullName.trim().replace(/\s+/g, ' ') : '';
+  if (!fullName) return { ok: false, error: 'Enter the person’s full name.' };
+  if (fullName.length > MEMBER_NAME_MAX) {
+    return { ok: false, error: `Use ${MEMBER_NAME_MAX} characters or fewer for the name.` };
+  }
+
+  let dateOfBirth: string | null = null;
+  if (typeof record.dateOfBirth === 'string' && record.dateOfBirth.trim() !== '') {
+    dateOfBirth = record.dateOfBirth.trim();
+    if (!isValidIsoDate(dateOfBirth)) return { ok: false, error: 'Enter a real date of birth.' };
+    if (dateOfBirth > todayIso()) return { ok: false, error: 'Date of birth cannot be in the future.' };
+  } else if (record.dateOfBirth !== undefined && record.dateOfBirth !== null && record.dateOfBirth !== '') {
+    return { ok: false, error: 'Enter a real date of birth.' };
+  }
+
+  const phone = cleanText(record.phone, MEMBER_PHONE_MAX);
+  if (phone === 'too-long') return { ok: false, error: `Use ${MEMBER_PHONE_MAX} characters or fewer for the phone number.` };
+  if (phone !== null && !PHONE_PATTERN.test(phone)) {
+    return { ok: false, error: 'Enter a valid phone number using digits, spaces, +, -, ( or ).' };
+  }
+
+  let email: string | null = null;
+  if (typeof record.email === 'string' && record.email.trim() !== '') {
+    email = normalizeEmail(record.email);
+    if (email.length > MEMBER_EMAIL_MAX) return { ok: false, error: 'That email address is too long.' };
+    const emailError = validateEmail(email);
+    if (emailError) return { ok: false, error: emailError };
+  } else if (record.email !== undefined && record.email !== null && record.email !== '') {
+    return { ok: false, error: 'Enter a valid email address.' };
+  }
+
+  const address = cleanText(record.address, MEMBER_ADDRESS_MAX);
+  if (address === 'too-long') return { ok: false, error: `Use ${MEMBER_ADDRESS_MAX} characters or fewer for the address.` };
+
+  const notes = cleanText(record.notes, MEMBER_NOTES_MAX);
+  if (notes === 'too-long') return { ok: false, error: `Use ${MEMBER_NOTES_MAX} characters or fewer for notes.` };
+
+  return { ok: true, value: { fullName, dateOfBirth, phone, email, address, notes } };
+}
+
+export function validateRelationshipInput(input: unknown): ValidationResult<RelationshipInput> {
+  if (typeof input !== 'object' || input === null) {
+    return { ok: false, error: 'Invalid relationship.' };
+  }
+  const record = input as Record<string, unknown>;
+  const fromMemberId = record.fromMemberId;
+  const toMemberId = record.toMemberId;
+  const type = record.type;
+  if (!isDocumentId(fromMemberId) || !isDocumentId(toMemberId)) {
+    return { ok: false, error: 'Choose two family members.' };
+  }
+  if (fromMemberId === toMemberId) {
+    return { ok: false, error: 'Choose two different people.' };
+  }
+  if (type !== 'parent' && type !== 'spouse' && type !== 'sibling') {
+    return { ok: false, error: 'Choose a valid relationship type.' };
+  }
+  return { ok: true, value: { fromMemberId, toMemberId, type } };
+}
+
+export function validateFamilyEventInput(input: unknown): ValidationResult<FamilyEventInput> {
+  if (typeof input !== 'object' || input === null) {
+    return { ok: false, error: 'Invalid event details.' };
+  }
+  const record = input as Record<string, unknown>;
+  const title = typeof record.title === 'string' ? record.title.trim().replace(/\s+/g, ' ') : '';
+  if (!title) return { ok: false, error: 'Enter an event title.' };
+  if (title.length > EVENT_TITLE_MAX) {
+    return { ok: false, error: `Use ${EVENT_TITLE_MAX} characters or fewer for the title.` };
+  }
+  const date = typeof record.date === 'string' ? record.date.trim() : '';
+  if (!isValidIsoDate(date)) return { ok: false, error: 'Enter a real event date.' };
+  const type = record.type;
+  if (type !== 'anniversary' && type !== 'custom') {
+    return { ok: false, error: 'Choose anniversary or custom event.' };
+  }
+  const recurring = type === 'anniversary';
+  const notes = cleanText(record.notes, EVENT_NOTES_MAX);
+  if (notes === 'too-long') return { ok: false, error: `Use ${EVENT_NOTES_MAX} characters or fewer for notes.` };
+  return { ok: true, value: { title, date, type, recurring, notes } };
+}

@@ -289,18 +289,37 @@ export function HomePage() {
             </li>
 
             <li className="flex gap-3.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-3 text-muted">
-                <Circle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                  (counts?.profiles ?? 0) > 0 ? 'bg-success-soft text-success' : 'bg-brand-soft text-brand-strong'
+                }`}
+              >
+                {(counts?.profiles ?? 0) > 0 ? (
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Circle className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-extrabold text-ink">Add the 11 family profiles</p>
-                  <Badge tone="neutral">Coming next</Badge>
+                  <p className="text-sm font-extrabold text-ink">Add family profiles</p>
+                  {counts && counts.profiles > 0 ? (
+                    <Badge tone="success">{pluralize(counts.profiles, 'profile')}</Badge>
+                  ) : (
+                    <Badge tone="neutral">Next</Badge>
+                  )}
                 </div>
                 <p className="mt-0.5 text-xs leading-relaxed text-muted">
-                  Photos, contact details, relationships and medical notes — with offline support — are the next
-                  milestone.
+                  Names, contact details, birthdays and notes live in Family. Relationships between them build the
+                  family tree.
                 </p>
+                <Link
+                  to="/family"
+                  className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-brand-soft px-3 py-1.5 text-xs font-extrabold text-brand-strong transition-colors hover:brightness-95"
+                >
+                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                  {(counts?.profiles ?? 0) > 0 ? 'Open Family' : 'Add the first profile'}
+                </Link>
               </div>
             </li>
 
@@ -310,12 +329,20 @@ export function HomePage() {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-extrabold text-ink">Birthdays, documents &amp; expenses</p>
-                  <Badge tone="neutral">Planned</Badge>
+                  <p className="text-sm font-extrabold text-ink">Birthdays, family tree &amp; events</p>
+                  <Badge tone="brand">New</Badge>
                 </div>
                 <p className="mt-0.5 text-xs leading-relaxed text-muted">
-                  A family tree, reminders, private files and shared costs will build on this foundation.
+                  Birthdays come from profiles; anniversaries and custom events live in Calendar. Private files and
+                  shared expenses are planned for later.
                 </p>
+                <Link
+                  to="/calendar"
+                  className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-brand-soft px-3 py-1.5 text-xs font-extrabold text-brand-strong transition-colors hover:brightness-95"
+                >
+                  <CalendarHeart className="h-3.5 w-3.5" aria-hidden="true" />
+                  Open Calendar
+                </Link>
               </div>
             </li>
           </ol>
@@ -329,8 +356,17 @@ export function HomePage() {
             </div>
             <EmptyState
               icon={CalendarHeart}
-              title="No events to show yet"
-              description="Upcoming birthdays, anniversaries and family events will appear here once the calendar is added. Nothing is pre-filled."
+              title="Family calendar"
+              description="Upcoming birthdays from profiles, yearly anniversaries and custom family events are gathered in Calendar."
+              action={
+                <Link
+                  to="/calendar"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-brand-soft px-4 text-sm font-extrabold text-brand-strong transition-colors hover:brightness-95"
+                >
+                  <CalendarHeart className="h-4 w-4" aria-hidden="true" />
+                  Open Calendar
+                </Link>
+              }
             />
           </Card>
 

@@ -1,6 +1,8 @@
 export type FamilyRole = 'owner' | 'admin' | 'member';
 export type FamilyUserStatus = 'active' | 'disabled' | 'removed';
 export type InviteRole = 'admin' | 'member';
+export type RelationshipType = 'parent' | 'spouse' | 'sibling';
+export type FamilyEventType = 'anniversary' | 'custom';
 
 export interface Family {
   id: string;
@@ -50,4 +52,41 @@ export function isOwner(role: FamilyRole | undefined | null): boolean {
 
 export function canManageAccess(role: FamilyRole | undefined | null): boolean {
   return role === 'owner' || role === 'admin';
+}
+
+
+export interface FamilyMember {
+  id: string;
+  fullName: string;
+  dateOfBirth: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  notes: string | null;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface FamilyRelationship {
+  id: string;
+  fromMemberId: string;
+  toMemberId: string;
+  type: RelationshipType;
+  createdBy: string;
+  createdAt: string | null;
+}
+
+export interface FamilyEvent {
+  id: string;
+  title: string;
+  date: string;
+  type: FamilyEventType;
+  recurring: boolean;
+  notes: string | null;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: string | null;
+  updatedAt: string | null;
 }

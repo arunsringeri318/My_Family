@@ -679,24 +679,229 @@ describe('roles, status changes and ownership transfer', () => {
   });
 });
 
-describe('Stage 2 placeholders and default deny', () => {
-  it('keeps member profiles read-only and private to active members', async () => {
+describe('Stage 2 family profiles, relationships and events', () => {
+  function profile(familyId: string, uid: string, overrides: Record<string, unknown> = {}) {
+    return {
+      familyId,
+      fullName: 'Asha Rao',
+      dateOfBirth: '1990-05-12',
+      phone: '+91 98765 43210',
+      email: 'asha@example.test',
+      address: 'Mysuru',
+      notes: 'Prefers morning calls',
+      createdBy: uid,
+      updatedBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  function relationship(
+    familyId: string,
+    uid: string,
+    fromMemberId: string,
+    toMemberId: string,
+    type = 'parent',
+    overrides: Record<string, unknown> = {},
+  ) {
+    return {
+      familyId,
+      fromMemberId,
+      toMemberId,
+      type,
+      createdBy: uid,
+      createdAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  function event(familyId: string, uid: string, overrides: Record<string, unknown> = {}) {
+    return {
+      familyId,
+      title: 'Wedding anniversary',
+      date: '2015-11-20',
+      type: 'anniversary',
+      recurring: true,
+      notes: 'Dinner together',
+      createdBy: uid,
+      updatedBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  it('lets active members manage profiles while keeping them private and validated', async () => {
     const owner = client('ownerA', 'owner@example.test');
+    const member = client('memberA', 'member@example.test');
+    const member2 = client('memberB', 'memberb@example.test');
     const outsider = client('outsider', 'outsider@example.test');
     const family = await bootstrap(owner);
-    await adminCall((db) =>
-      setDoc(doc(db, 'families', family.id, 'members', 'profile1'), { fullName: 'Asha', deletedAt: null }),
-    );
+    await addMember(owner, member, 'member', family.id);
+    await addMember(owner, member2, 'member', family.id);
 
-    await assertSucceeds(getDoc(doc(owner.db, 'families', family.id, 'members', 'profile1')));
-    await assertFails(getDoc(doc(outsider.db, 'families', family.id, 'members', 'profile1')));
-    await assertFails(getDoc(doc(guest(), 'families', family.id, 'members', 'profile1')));
-    await assertFails(
-      setDoc(doc(owner.db, 'families', family.id, 'members', 'profile2'), { fullName: 'New', deletedAt: null }),
+    const profileRef = doc(member.db, 'families', family.id, 'members', 'p1');
+    await assertSucceeds(setDoc(profileRef, profile(family.id, 'memberA')));
+
+    // Active members can read and list; outsiders and guests cannot.
+    await assertSucceeds(getDoc(doc(owner.db, 'families', family.id, 'members', 'p1')));
+    await assertSucceeds(getDocs(collection(owner.db, 'families', family.id, 'members')));
+    await assertFails(getDoc(doc(outsider.db, 'families', family.id, 'members', 'p1')));
+    await assertFails(getDocs(collection(outsider.db, 'families', family.id, 'members')));
+    await assertFails(getDoc(doc(guest(), 'families', family.id, 'members', 'p1')));
+
+    // Invalid or forged payloads are rejected.
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'members', 'bad1'), profile(family.id, 'memberA', { fullName: '' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'members', 'bad2'), profile(family.id, 'memberA', { dateOfBirth: '12-05-1990' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'members', 'bad3'), profile(family.id, 'memberA', { email: 'not-an-email' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'members', 'bad4'), profile(family.id, 'memberA', { createdBy: 'ownerA' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'members', 'bad5'), profile(family.id, 'memberA', { familyId: 'otherFamily' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'members', 'bad6'), { ...profile(family.id, 'memberA'), extra: true }));
+    await assertFails(setDoc(doc(outsider.db, 'families', family.id, 'members', 'p2'), profile(family.id, 'outsider')));
+
+    // Another active member can edit a profile, but cannot spoof audit fields.
+    await assertSucceeds(
+      updateDoc(profileRef, {
+        fullName: 'Asha K Rao',
+        dateOfBirth: '1990-05-12',
+        phone: null,
+        email: null,
+        address: null,
+        notes: null,
+        updatedBy: 'memberA',
+        updatedAt: serverTimestamp(),
+      }),
     );
-    await assertFails(
-      updateDoc(doc(owner.db, 'families', family.id, 'members', 'profile1'), { fullName: 'Changed' }),
+    await assertFails(updateDoc(profileRef, { fullName: 'Spoof', createdBy: 'ownerA', updatedBy: 'memberA', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(profileRef, { fullName: 'Spoof', familyId: 'otherFamily', updatedBy: 'memberA', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(profileRef, { fullName: '', updatedBy: 'memberA', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(profileRef, { fullName: 'Spoof', updatedBy: 'ownerA', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(outsider.db, 'families', family.id, 'members', 'p1'), { fullName: 'Hacked', updatedBy: 'outsider', updatedAt: serverTimestamp() }));
+
+    // Only the creator or a manager can delete a profile.
+    await assertFails(deleteDoc(doc(member2.db, 'families', family.id, 'members', 'p1')));
+    await assertFails(deleteDoc(doc(outsider.db, 'families', family.id, 'members', 'p1')));
+    await assertSucceeds(deleteDoc(doc(owner.db, 'families', family.id, 'members', 'p1')));
+
+    // A paused member loses read and write access immediately.
+    await assertSucceeds(setDoc(profileRef, profile(family.id, 'memberA')));
+    await actions.manageFamilyUser(owner.db, owner.actor, {
+      action: 'set_status',
+      familyId: family.id,
+      targetUserId: 'memberA',
+      status: 'disabled',
+    });
+    await assertFails(getDoc(profileRef));
+    await assertFails(updateDoc(profileRef, { fullName: 'While paused', updatedBy: 'memberA', updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'members', 'p9'), profile(family.id, 'memberA')));
+  });
+
+  it('validates relationships between real profiles in the same family', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const member = client('memberA', 'member@example.test');
+    const member2 = client('memberB', 'memberb@example.test');
+    const outsider = client('outsider', 'outsider@example.test');
+    const family = await bootstrap(owner);
+    await addMember(owner, member, 'member', family.id);
+    await addMember(owner, member2, 'member', family.id);
+    for (const id of ['p1', 'p2', 'p3']) {
+      await assertSucceeds(setDoc(doc(member.db, 'families', family.id, 'members', id), profile(family.id, 'memberA', { fullName: `Person ${id}` })));
+    }
+
+    const relRef = doc(member.db, 'families', family.id, 'relationships', 'r1');
+    await assertSucceeds(setDoc(relRef, relationship(family.id, 'memberA', 'p1', 'p2', 'parent')));
+    await assertSucceeds(setDoc(doc(member.db, 'families', family.id, 'relationships', 'r2'), relationship(family.id, 'memberA', 'p1', 'p3', 'spouse')));
+    await assertSucceeds(getDoc(doc(owner.db, 'families', family.id, 'relationships', 'r1')));
+    await assertSucceeds(getDocs(collection(owner.db, 'families', family.id, 'relationships')));
+    await assertFails(getDoc(doc(outsider.db, 'families', family.id, 'relationships', 'r1')));
+
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'relationships', 'bad1'), relationship(family.id, 'memberA', 'p1', 'p1')));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'relationships', 'bad2'), relationship(family.id, 'memberA', 'p1', 'missing')));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'relationships', 'bad3'), relationship(family.id, 'memberA', 'p1', 'p2', 'cousin')));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'relationships', 'bad4'), relationship(family.id, 'memberA', 'p1', 'p2', 'parent', { createdBy: 'ownerA' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'relationships', 'bad5'), { ...relationship(family.id, 'memberA', 'p1', 'p2'), extra: true }));
+    await assertFails(setDoc(doc(outsider.db, 'families', family.id, 'relationships', 'bad6'), relationship(family.id, 'outsider', 'p1', 'p2')));
+
+    // Relationships are immutable.
+    await assertFails(updateDoc(relRef, { toMemberId: 'p3' }));
+    await assertFails(updateDoc(doc(member2.db, 'families', family.id, 'relationships', 'r1'), { toMemberId: 'p3' }));
+
+    // Only the creator or a manager can delete one.
+    await assertFails(deleteDoc(doc(member2.db, 'families', family.id, 'relationships', 'r1')));
+    await assertFails(deleteDoc(doc(outsider.db, 'families', family.id, 'relationships', 'r1')));
+    await assertSucceeds(deleteDoc(doc(owner.db, 'families', family.id, 'relationships', 'r1')));
+    await assertSucceeds(deleteDoc(doc(member.db, 'families', family.id, 'relationships', 'r2')));
+  });
+
+  it('validates calendar events and keeps them private to active members', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const member = client('memberA', 'member@example.test');
+    const member2 = client('memberB', 'memberb@example.test');
+    const outsider = client('outsider', 'outsider@example.test');
+    const family = await bootstrap(owner);
+    await addMember(owner, member, 'member', family.id);
+    await addMember(owner, member2, 'member', family.id);
+
+    const eventRef = doc(member.db, 'families', family.id, 'events', 'e1');
+    await assertSucceeds(setDoc(eventRef, event(family.id, 'memberA')));
+    await assertSucceeds(setDoc(doc(member.db, 'families', family.id, 'events', 'e2'), event(family.id, 'memberA', { title: 'Family reunion', date: '2027-01-10', type: 'custom', recurring: false, notes: null })));
+
+    await assertSucceeds(getDoc(doc(owner.db, 'families', family.id, 'events', 'e1')));
+    await assertSucceeds(getDocs(collection(owner.db, 'families', family.id, 'events')));
+    await assertFails(getDoc(doc(outsider.db, 'families', family.id, 'events', 'e1')));
+    await assertFails(getDoc(doc(guest(), 'families', family.id, 'events', 'e1')));
+
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'events', 'bad1'), event(family.id, 'memberA', { title: '' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'events', 'bad2'), event(family.id, 'memberA', { date: '2025-13-40' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'events', 'bad3'), event(family.id, 'memberA', { type: 'birthday' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'events', 'bad4'), event(family.id, 'memberA', { recurring: false })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'events', 'bad5'), event(family.id, 'memberA', { type: 'custom', recurring: true })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'events', 'bad6'), event(family.id, 'memberA', { createdBy: 'ownerA' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'events', 'bad7'), { ...event(family.id, 'memberA'), extra: true }));
+    await assertFails(setDoc(doc(outsider.db, 'families', family.id, 'events', 'bad8'), event(family.id, 'outsider')));
+
+    // Any active member can edit an event, with audit fields intact.
+    await assertSucceeds(
+      updateDoc(eventRef, {
+        title: 'Our anniversary',
+        date: '2015-11-20',
+        type: 'anniversary',
+        recurring: true,
+        notes: null,
+        updatedBy: 'memberA',
+        updatedAt: serverTimestamp(),
+      }),
     );
+    await assertFails(updateDoc(eventRef, { title: 'Spoof', createdBy: 'ownerA', updatedBy: 'memberA', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(eventRef, { title: 'Spoof', updatedBy: 'ownerA', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(outsider.db, 'families', family.id, 'events', 'e1'), { title: 'Hacked', updatedBy: 'outsider', updatedAt: serverTimestamp() }));
+
+    // Only the creator or a manager can delete an event.
+    await assertFails(deleteDoc(doc(member2.db, 'families', family.id, 'events', 'e1')));
+    await assertFails(deleteDoc(doc(outsider.db, 'families', family.id, 'events', 'e1')));
+    await assertSucceeds(deleteDoc(doc(owner.db, 'families', family.id, 'events', 'e1')));
+    await assertSucceeds(deleteDoc(doc(member.db, 'families', family.id, 'events', 'e2')));
+
+    // Paused members cannot read or write events.
+    await assertSucceeds(setDoc(eventRef, event(family.id, 'memberA')));
+    await actions.manageFamilyUser(owner.db, owner.actor, {
+      action: 'set_status',
+      familyId: family.id,
+      targetUserId: 'memberA',
+      status: 'disabled',
+    });
+    await assertFails(getDoc(eventRef));
+    await assertFails(updateDoc(eventRef, { title: 'Paused edit', updatedBy: 'memberA', updatedAt: serverTimestamp() }));
+  });
+
+  it('denies unknown collections and unauthenticated writes', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const family = await bootstrap(owner);
     await assertFails(setDoc(doc(owner.db, 'families', family.id, 'unknown', 'x'), { a: 1 }));
+    await assertFails(setDoc(doc(guest(), 'families', family.id, 'members', 'p1'), profile(family.id, 'ownerA')));
+    await assertFails(
+      setDoc(doc(guest(), 'families', family.id, 'relationships', 'r1'), relationship(family.id, 'ownerA', 'p1', 'p2')),
+    );
   });
 });

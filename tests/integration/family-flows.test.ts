@@ -19,10 +19,14 @@ import {
   type Auth,
 } from 'firebase/auth';
 import {
+  addDoc,
+  collection,
   connectFirestoreEmulator,
   doc,
   getDoc,
+  getDocs,
   getFirestore,
+  serverTimestamp,
   type Firestore,
 } from 'firebase/firestore';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -417,5 +421,77 @@ describe('invitations, roles and ownership transfer', () => {
       }),
       'invalid_request',
     );
+  });
+});
+
+describe('Stage 2 family data flows', () => {
+  it('lets an active member create profiles, relationships and calendar events under the rules', async () => {
+    const owner = makeClient();
+    await signUpVerified(owner, 'owner@example.test');
+    const family = await actions.bootstrapFamily(owner.db, owner.actor(), 'Our Family');
+    const uid = owner.actor().uid;
+
+    const profileRef = await addDoc(collection(owner.db, 'families', family.id, 'members'), {
+      familyId: family.id,
+      fullName: 'Asha Rao',
+      dateOfBirth: '1990-05-12',
+      phone: null,
+      email: null,
+      address: null,
+      notes: null,
+      createdBy: uid,
+      updatedBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    const childRef = await addDoc(collection(owner.db, 'families', family.id, 'members'), {
+      familyId: family.id,
+      fullName: 'Ravi Rao',
+      dateOfBirth: '2015-08-20',
+      phone: null,
+      email: null,
+      address: null,
+      notes: null,
+      createdBy: uid,
+      updatedBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    await addDoc(collection(owner.db, 'families', family.id, 'relationships'), {
+      familyId: family.id,
+      fromMemberId: profileRef.id,
+      toMemberId: childRef.id,
+      type: 'parent',
+      createdBy: uid,
+      createdAt: serverTimestamp(),
+    });
+    await addDoc(collection(owner.db, 'families', family.id, 'events'), {
+      familyId: family.id,
+      title: 'Wedding anniversary',
+      date: '2015-11-20',
+      type: 'anniversary',
+      recurring: true,
+      notes: null,
+      createdBy: uid,
+      updatedBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    const [membersSnap, relationshipsSnap, eventsSnap] = await Promise.all([
+      getDocs(collection(owner.db, 'families', family.id, 'members')),
+      getDocs(collection(owner.db, 'families', family.id, 'relationships')),
+      getDocs(collection(owner.db, 'families', family.id, 'events')),
+    ]);
+    expect(membersSnap.size).toBe(2);
+    expect(relationshipsSnap.size).toBe(1);
+    expect(eventsSnap.size).toBe(1);
+    expect((await getDoc(profileRef)).data()?.fullName).toBe('Asha Rao');
+
+    // Unknown collections remain denied.
+    await expect(
+      addDoc(collection(owner.db, 'families', family.id, 'unknown'), { a: 1 }),
+    ).rejects.toMatchObject({ code: 'permission-denied' });
   });
 });
