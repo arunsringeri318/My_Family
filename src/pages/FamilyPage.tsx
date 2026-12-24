@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Cake,
   Camera,
@@ -173,6 +174,8 @@ export function FamilyPage() {
   const { user, membership } = useAuth();
   const family = membership?.family;
   const manager = canManageAccess(membership?.role);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const editMemberId = searchParams.get('edit');
 
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [loading, setLoading] = useState(true);
@@ -223,6 +226,21 @@ export function FamilyPage() {
     });
     return () => cancelAnimationFrame(frame);
   }, [formOpen, editingId]);
+
+  useEffect(() => {
+    if (!editMemberId || loading) return;
+    const member = members.find((item) => item.id === editMemberId);
+    if (!member) return;
+    // Opening a member from a link (for example a family tree tile).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setEditingId(member.id);
+    setForm(formFromMember(member));
+    setFormError(null);
+    setMessage(null);
+    setActionError(null);
+    setFormOpen(true);
+    setSearchParams({}, { replace: true });
+  }, [editMemberId, loading, members, setSearchParams]);
 
   if (!user || !membership || !family) return null;
 

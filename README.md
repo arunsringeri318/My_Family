@@ -9,7 +9,7 @@ This repository contains **Stage 1** plus the first Spark-compatible **Stage 2**
 - Email-bound, single-use invitations and acceptance
 - Owner / Admin / Member roles, pausing, restoring, removing, re-inviting and ownership transfer
 - **Stage 2 profiles:** add, edit and delete family member profiles with photo (compressed in-browser and stored in Firestore), name, gender, blood group, birthday, anniversary, Nakshatra, Raashi, qualification, phone, email, address, Google Maps location, optional identity documents (Aadhaar, PAN, passport, driving licence, voter ID), notes and up to 8 custom fields
-- **Stage 2 family tree:** relationships for parents, sons, daughters, spouses, sons/daughters-in-law, in-laws, grandparents, grandchildren, uncles/aunts, nephews/nieces and cousins, with cycle/duplicate checks and a top-down visual tree with connectors
+- **Stage 2 family tree:** relationships for parents, sons, daughters, spouses, sons/daughters-in-law, in-laws, grandparents, grandchildren, uncles/aunts, nephews/nieces and cousins, with cycle/duplicate checks and a top-down visual tree with connectors; clicking a tile opens that person’s profile form, and the tree can be exported as a PNG image
 - **Home "For Pooja" tile:** lists each family member's name and Nakshatra for pooja and rituals
 - **Stage 2 calendar:** birthdays and anniversaries derived from profiles plus yearly custom events and one-time custom events
 - **Stage 2 reminders:** family to-do reminders with a date, optional time, notes, complete/restore and delete

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Link2, Network, Plus, RefreshCw, Trash2, UsersRound } from 'lucide-react';
+import { Download, Link2, Network, Plus, RefreshCw, Trash2, UsersRound } from 'lucide-react';
 import {
   Alert,
   Button,
@@ -29,6 +29,7 @@ import {
   relationshipSentence,
   wouldCreateParentCycle,
 } from '@/lib/tree';
+import { exportFamilyTreePng } from '@/lib/tree-export';
 import { canManageAccess, type FamilyMember, type FamilyRelationship, type RelationshipType } from '@/types/domain';
 
 export function TreePage() {
@@ -51,6 +52,7 @@ export function TreePage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FamilyRelationship | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const loadData = useCallback(
     async (showSpinner: boolean) => {
@@ -124,6 +126,26 @@ export function TreePage() {
       setFormError(getFirestoreErrorMessage(error, 'We could not save that relationship. Please try again.'));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleExport() {
+    if (exporting) return;
+    setActionError(null);
+    setMessage(null);
+    setExporting(true);
+    try {
+      await exportFamilyTreePng({ familyName: family!.name, members, layout });
+      setMessage('Family tree image downloaded.');
+    } catch (error) {
+      console.error('[tree] export failed', error);
+      setActionError(
+        error instanceof Error && error.message
+          ? error.message
+          : 'We could not export the family tree image. Please try again.',
+      );
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -277,18 +299,30 @@ export function TreePage() {
                 <h2 className="text-lg font-extrabold text-ink">Family tree</h2>
                 <p className="text-xs text-muted">
                   {pluralize(members.length, 'profile')} · {pluralize(relationships.length, 'relationship')} · older
-                  generations appear above, with links running down to children.
+                  generations appear above; select a tile to open that person’s profile.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setReloadToken((value) => value + 1)}
-                disabled={loading}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2 text-xs font-bold text-muted hover:text-ink disabled:opacity-60"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-                Refresh
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleExport()}
+                  loading={exporting}
+                  disabled={loading || layout.nodes.length === 0}
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  Export PNG
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setReloadToken((value) => value + 1)}
+                  disabled={loading}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2 text-xs font-bold text-muted hover:text-ink disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                  Refresh
+                </button>
+              </div>
             </div>
 
             <Card className="overflow-hidden p-3 sm:p-4">
@@ -370,16 +404,18 @@ export function TreePage() {
                         ? formatIsoDate(member.dateOfBirth, { day: 'numeric', month: 'short', year: 'numeric' })
                         : 'Family member';
                     return (
-                      <div
+                      <Link
                         key={member.id}
-                        className="absolute flex items-center gap-2.5 rounded-2xl border border-line bg-surface p-2.5 shadow-sm"
+                        to={`/family?edit=${encodeURIComponent(member.id)}`}
+                        aria-label={`Open ${member.fullName} profile`}
+                        className="group absolute flex items-center gap-2.5 rounded-2xl border border-line bg-surface p-2.5 shadow-sm transition hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-md focus-visible:ring-2 focus-visible:ring-brand/40"
                         style={{
                           left: node.x,
                           top: node.y,
                           width: layout.nodeWidth,
                           height: layout.nodeHeight,
                         }}
-                        title={`${member.fullName}${member.nakshatra ? ` · ${member.nakshatra}` : ''}`}
+                        title={`Open ${member.fullName}${member.nakshatra ? ` · ${member.nakshatra}` : ''}`}
                       >
                         {member.photoDataUrl ? (
                           <img
@@ -395,12 +431,12 @@ export function TreePage() {
                           </div>
                         )}
                         <div className="min-w-0 flex-1">
-                          <p className="line-clamp-2 text-xs leading-tight font-extrabold text-ink">
+                          <p className="line-clamp-2 text-xs leading-tight font-extrabold text-ink group-hover:text-brand-strong">
                             {member.fullName}
                           </p>
                           <p className="mt-1 truncate text-[0.65rem] font-semibold text-muted">{detail}</p>
                         </div>
-                      </div>
+                      </Link>
                     );
                   })}
                 </div>
