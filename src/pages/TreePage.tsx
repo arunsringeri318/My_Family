@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { Link2, Network, Plus, RefreshCw, Trash2, UsersRound } from 'lucide-react';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   ConfirmDialog,
@@ -23,19 +22,14 @@ import {
 import { getFirestoreErrorMessage } from '@/lib/errors';
 import { formatIsoDate, initialsForName, pluralize } from '@/lib/format';
 import {
+  RELATIONSHIP_GROUPS,
   RELATIONSHIP_LABEL,
-  buildGenerations,
+  buildTreeLayout,
   isDuplicateRelationship,
   relationshipSentence,
   wouldCreateParentCycle,
 } from '@/lib/tree';
 import { canManageAccess, type FamilyMember, type FamilyRelationship, type RelationshipType } from '@/types/domain';
-
-const TYPE_HINT: Record<RelationshipType, string> = {
-  parent: 'One person is a parent of the other.',
-  spouse: 'Two people are married or partners.',
-  sibling: 'Two people are brothers, sisters or siblings.',
-};
 
 export function TreePage() {
   const { user, membership } = useAuth();
@@ -89,7 +83,8 @@ export function TreePage() {
   if (!user || !membership || !family) return null;
 
   const nameOf = (memberId: string) => members.find((member) => member.id === memberId)?.fullName ?? 'Unknown person';
-  const generations = buildGenerations(members, relationships);
+  const layout = buildTreeLayout(members, relationships);
+  const memberById = new Map(members.map((member) => [member.id, member]));
 
   const canDelete = (relationship: FamilyRelationship) => manager || relationship.createdBy === user.uid;
 
@@ -113,7 +108,7 @@ export function TreePage() {
       setFormError('That relationship is already recorded.');
       return;
     }
-    if (type === 'parent' && wouldCreateParentCycle(relationships, fromMemberId, toMemberId)) {
+    if (wouldCreateParentCycle(relationships, fromMemberId, toMemberId, type)) {
       setFormError('That would create a loop in the family tree. Check the parent directions.');
       return;
     }
@@ -153,7 +148,7 @@ export function TreePage() {
       <PageHeader
         eyebrow="Connections"
         title="Family Tree"
-        description="A living map of parents, children, spouses and siblings across every generation."
+        description="A living family tree of parents, children, spouses, in-laws and extended relatives across every generation."
         actions={
           <Link
             to="/family"
@@ -212,7 +207,7 @@ export function TreePage() {
               <div className="min-w-0">
                 <h2 className="text-lg font-extrabold text-ink">Add a relationship</h2>
                 <p className="mt-1 text-sm leading-relaxed text-muted">
-                  Connect two people in {family.name}. For a parent, choose who is the parent first.
+                  Connect two people in {family.name}. For example “Asha — Daughter of — Ravi” means Asha is Ravi’s daughter; the tree places her in the next generation.
                 </p>
               </div>
             </div>
@@ -235,15 +230,25 @@ export function TreePage() {
                     ))}
                   </Select>
                 </Field>
-                <Field label="Relationship" htmlFor="rel-type" hint={TYPE_HINT[type]}>
+                <Field
+                  label="Relationship"
+                  htmlFor="rel-type"
+                  hint="Read it as: first person is the … of the other person."
+                >
                   <Select
                     id="rel-type"
                     value={type}
                     onChange={(event) => setType(event.target.value as RelationshipType)}
                   >
-                    <option value="parent">Parent of</option>
-                    <option value="spouse">Spouse of</option>
-                    <option value="sibling">Sibling of</option>
+                    {RELATIONSHIP_GROUPS.map((group) => (
+                      <optgroup key={group.label} label={group.label}>
+                        {group.options.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </Select>
                 </Field>
                 <Field label="Other person" htmlFor="rel-to">
@@ -267,11 +272,12 @@ export function TreePage() {
           </Card>
 
           <section aria-label="Family tree" className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h2 className="text-lg font-extrabold text-ink">Generations</h2>
+                <h2 className="text-lg font-extrabold text-ink">Family tree</h2>
                 <p className="text-xs text-muted">
-                  {pluralize(members.length, 'profile')} · {pluralize(relationships.length, 'relationship')} · parents place people in later generations.
+                  {pluralize(members.length, 'profile')} · {pluralize(relationships.length, 'relationship')} · older
+                  generations appear above, with links running down to children.
                 </p>
               </div>
               <button
@@ -285,36 +291,128 @@ export function TreePage() {
               </button>
             </div>
 
-            <div className="overflow-x-auto pb-2">
-              <div className="flex min-w-max items-stretch gap-4">
-                {generations.map((group) => (
-                  <div key={group.depth} className="w-64 shrink-0 rounded-3xl border border-line bg-surface-2/50 p-3">
-                    <div className="mb-3 flex items-center justify-between px-1">
-                      <p className="text-[0.68rem] font-extrabold tracking-wide text-muted uppercase">{group.label}</p>
-                      <Badge tone="neutral">{group.members.length}</Badge>
-                    </div>
-                    <div className="space-y-3">
-                      {group.members.map((member) => (
-                        <div
-                          key={member.id}
-                          className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-sm"
-                        >
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-xs font-extrabold text-brand-strong">
+            <Card className="overflow-hidden p-3 sm:p-4">
+              <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-[0.68rem] font-bold text-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-5 rounded-full bg-brand/60" aria-hidden="true" />
+                  Parent / child
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-5 rounded-full bg-accent/70" aria-hidden="true" />
+                  Spouse
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-5 rounded-full border-t-2 border-dashed border-brand/60" aria-hidden="true" />
+                  Grandparent
+                </span>
+                <span className="ml-auto hidden sm:inline">Scroll sideways to see every branch →</span>
+              </div>
+
+              <div className="overflow-x-auto rounded-2xl border border-line bg-surface-2/40">
+                <div
+                  className="relative mx-auto"
+                  style={{ width: layout.width, height: layout.height }}
+                >
+                  <svg
+                    className="pointer-events-none absolute inset-0"
+                    width={layout.width}
+                    height={layout.height}
+                    viewBox={`0 0 ${layout.width} ${layout.height}`}
+                    aria-hidden="true"
+                  >
+                    {layout.links.map((link) => {
+                      if (link.kind === 'spouse') {
+                        const midX = (link.x1 + link.x2) / 2;
+                        const midY = (link.y1 + link.y2) / 2;
+                        return (
+                          <g key={`spouse-${link.fromMemberId}-${link.toMemberId}`}>
+                            <line
+                              x1={link.x1}
+                              y1={link.y1}
+                              x2={link.x2}
+                              y2={link.y2}
+                              stroke="var(--accent)"
+                              strokeOpacity={0.7}
+                              strokeWidth={2.5}
+                            />
+                            <circle cx={midX} cy={midY} r={3.5} fill="var(--accent)" />
+                          </g>
+                        );
+                      }
+                      const midY = (link.y1 + link.y2) / 2;
+                      return (
+                        <path
+                          key={`${link.kind}-${link.fromMemberId}-${link.toMemberId}`}
+                          d={`M ${link.x1} ${link.y1} C ${link.x1} ${midY}, ${link.x2} ${midY}, ${link.x2} ${link.y2}`}
+                          fill="none"
+                          stroke="var(--brand)"
+                          strokeOpacity={0.55}
+                          strokeWidth={2}
+                          strokeLinecap="round"
+                          strokeDasharray={link.kind === 'grandparent' ? '5 6' : undefined}
+                        />
+                      );
+                    })}
+                  </svg>
+
+                  {layout.nodes.map((node) => {
+                    const member = memberById.get(node.memberId);
+                    if (!member) return null;
+                    const tone = node.depth % 3;
+                    const avatarTone = [
+                      'bg-brand-soft text-brand-strong',
+                      'bg-accent-soft text-accent',
+                      'bg-success-soft text-success',
+                    ][tone];
+                    const detail = member.nakshatra
+                      ? member.nakshatra
+                      : member.dateOfBirth
+                        ? formatIsoDate(member.dateOfBirth, { day: 'numeric', month: 'short', year: 'numeric' })
+                        : 'Family member';
+                    return (
+                      <div
+                        key={member.id}
+                        className="absolute flex items-center gap-2.5 rounded-2xl border border-line bg-surface p-2.5 shadow-sm"
+                        style={{
+                          left: node.x,
+                          top: node.y,
+                          width: layout.nodeWidth,
+                          height: layout.nodeHeight,
+                        }}
+                        title={`${member.fullName}${member.nakshatra ? ` · ${member.nakshatra}` : ''}`}
+                      >
+                        {member.photoDataUrl ? (
+                          <img
+                            src={member.photoDataUrl}
+                            alt=""
+                            className="h-10 w-10 shrink-0 rounded-xl border border-line object-cover"
+                          />
+                        ) : (
+                          <div
+                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold ${avatarTone}`}
+                          >
                             {initialsForName(member.fullName)}
                           </div>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-extrabold text-ink">{member.fullName}</p>
-                            <p className="truncate text-[0.7rem] text-muted">
-                              {member.dateOfBirth ? formatIsoDate(member.dateOfBirth) : 'No birthday added'}
-                            </p>
-                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="line-clamp-2 text-xs leading-tight font-extrabold text-ink">
+                            {member.fullName}
+                          </p>
+                          <p className="mt-1 truncate text-[0.65rem] font-semibold text-muted">{detail}</p>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+
+              {!layout.connected && (
+                <p className="mt-3 rounded-xl bg-surface-2 px-3 py-2 text-xs leading-relaxed text-muted">
+                  These profiles are not connected yet. Add a relationship above and the tree will draw the branches
+                  between generations.
+                </p>
+              )}
+            </Card>
           </section>
 
           <Card className="p-5 sm:p-6">
@@ -324,7 +422,7 @@ export function TreePage() {
                 <EmptyState
                   icon={Network}
                   title="No relationships yet"
-                  description="Add a parent, spouse or sibling link above and it will appear here and in the generations view."
+                  description="Add a parent, child, spouse or in-law link above and it will appear here and in the family tree."
                 />
               </div>
             ) : (

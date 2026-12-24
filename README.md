@@ -9,7 +9,8 @@ This repository contains **Stage 1** plus the first Spark-compatible **Stage 2**
 - Email-bound, single-use invitations and acceptance
 - Owner / Admin / Member roles, pausing, restoring, removing, re-inviting and ownership transfer
 - **Stage 2 profiles:** add, edit and delete family member profiles with photo (compressed in-browser and stored in Firestore), name, gender, blood group, birthday, anniversary, Nakshatra, Raashi, qualification, phone, email, address, Google Maps location, optional identity documents (Aadhaar, PAN, passport, driving licence, voter ID), notes and up to 8 custom fields
-- **Stage 2 family tree:** parent, spouse and sibling relationships with cycle/duplicate checks and a generation view
+- **Stage 2 family tree:** relationships for parents, sons, daughters, spouses, sons/daughters-in-law, in-laws, grandparents, grandchildren, uncles/aunts, nephews/nieces and cousins, with cycle/duplicate checks and a top-down visual tree with connectors
+- **Home "For Pooja" tile:** lists each family member's name and Nakshatra for pooja and rituals
 - **Stage 2 calendar:** birthdays and anniversaries derived from profiles plus yearly custom events and one-time custom events
 - **Stage 2 reminders:** family to-do reminders with a date, optional time, notes, complete/restore and delete
 - Firestore security rules that enforce every privileged change, plus real dashboard, family, tree, calendar and access-management screens
@@ -80,7 +81,7 @@ Firestore rules are not a substitute for backups or server-side secrets, but for
 
 - Firestore free-tier quotas (per day, per project): 50,000 document reads, 20,000 writes and 20,000 deletes, plus 1 GiB stored. A small family using My Family stays far below these; a permission-denied transaction does not consume a successful write.
 - Email/Password sign-in and Auth's own verification/reset emails are free on Spark. There is no email provider for invitations, so links are copied and shared manually (see below).
-- Cloud Storage uploads and Cloud Functions are **not** used. Document/photo uploads are not implemented yet; they will need the Blaze plan or another storage choice when that milestone begins.
+- Cloud Storage uploads and Cloud Functions are **not** used. Profile photos are resized in the browser and stored inside the Firestore profile document; larger private document uploads are not implemented yet and would need a storage choice when that milestone begins.
 
 ### Invitations: link sharing, no email provider
 
@@ -278,4 +279,4 @@ Repository configuration (GitHub → Settings → Secrets and variables → Acti
 
 ## Stage 2 progress and what is not built yet
 
-Implemented so far: family profiles (including blood group), relationships/family tree, the calendar (birthdays, anniversaries, custom events) and family reminders, with rules, unit tests, rules tests and integration coverage. Profile photos and private documents are not implemented yet. File uploads will need a storage plan (Cloud Storage requires the Blaze plan) or another approach when that milestone starts. Money/expense tracking is intentionally not planned.
+Implemented so far: family profiles (including photo, blood group, Nakshatra/Raashi, anniversary, qualification, Google Maps location, optional identity documents and custom fields), extended relationships with a visual tree, the calendar (birthdays, anniversaries, custom events), family reminders and the Home "For Pooja" name/Nakshatra tile, with rules, unit tests, rules tests and integration coverage. Private document uploads are not implemented yet and will need a storage plan (Cloud Storage requires the Blaze plan) or another approach when that milestone starts. Money/expense tracking is intentionally not planned.

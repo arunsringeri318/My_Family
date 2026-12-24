@@ -165,7 +165,36 @@ export const RAASHIS = [
   'Meena (Pisces)',
 ] as const;
 
-export type RelationshipType = 'parent' | 'spouse' | 'sibling';
+export const RELATIONSHIP_TYPES = [
+  'parent',
+  'father',
+  'mother',
+  'son',
+  'daughter',
+  'spouse',
+  'husband',
+  'wife',
+  'sibling',
+  'brother',
+  'sister',
+  'son_in_law',
+  'daughter_in_law',
+  'father_in_law',
+  'mother_in_law',
+  'brother_in_law',
+  'sister_in_law',
+  'grandparent',
+  'grandfather',
+  'grandmother',
+  'grandson',
+  'granddaughter',
+  'uncle',
+  'aunt',
+  'nephew',
+  'niece',
+  'cousin',
+] as const;
+export type RelationshipType = (typeof RELATIONSHIP_TYPES)[number];
 export type FamilyEventType = 'anniversary' | 'custom';
 
 export interface CustomField {
@@ -492,10 +521,10 @@ export function validateRelationshipInput(input: unknown): ValidationResult<Rela
   if (fromMemberId === toMemberId) {
     return { ok: false, error: 'Choose two different people.' };
   }
-  if (type !== 'parent' && type !== 'spouse' && type !== 'sibling') {
+  if (typeof type !== 'string' || !(RELATIONSHIP_TYPES as readonly string[]).includes(type)) {
     return { ok: false, error: 'Choose a valid relationship type.' };
   }
-  return { ok: true, value: { fromMemberId, toMemberId, type } };
+  return { ok: true, value: { fromMemberId, toMemberId, type: type as RelationshipType } };
 }
 
 export function validateFamilyEventInput(input: unknown): ValidationResult<FamilyEventInput> {

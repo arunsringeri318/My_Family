@@ -216,8 +216,11 @@ describe('relationship and event input validation', () => {
       ok: true,
       value: { fromMemberId: 'p1', toMemberId: 'p2', type: 'parent' },
     });
+    for (const type of ['son', 'daughter', 'son_in_law', 'daughter_in_law', 'brother_in_law', 'granddaughter', 'cousin', 'niece']) {
+      expect(validateRelationshipInput({ fromMemberId: 'p1', toMemberId: 'p2', type }).ok).toBe(true);
+    }
     expect(validateRelationshipInput({ fromMemberId: 'p1', toMemberId: 'p1', type: 'parent' }).ok).toBe(false);
-    expect(validateRelationshipInput({ fromMemberId: 'p1', toMemberId: 'p2', type: 'cousin' }).ok).toBe(false);
+    expect(validateRelationshipInput({ fromMemberId: 'p1', toMemberId: 'p2', type: 'pet' }).ok).toBe(false);
     expect(validateRelationshipInput({ fromMemberId: 'bad/id', toMemberId: 'p2', type: 'spouse' }).ok).toBe(false);
     expect(validateRelationshipInput(null).ok).toBe(false);
   });

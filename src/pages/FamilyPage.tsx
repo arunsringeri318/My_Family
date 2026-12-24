@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import {
   Cake,
   Camera,
@@ -187,6 +187,7 @@ export function FamilyPage() {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
+  const formTopRef = useRef<HTMLDivElement | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FamilyMember | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -213,6 +214,15 @@ export function FamilyPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadMembers(true);
   }, [family, reloadToken, loadMembers]);
+
+  useEffect(() => {
+    if (!formOpen) return;
+    // Jump to the profile photo and name whenever the add/edit form opens.
+    const frame = requestAnimationFrame(() => {
+      formTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [formOpen, editingId]);
 
   if (!user || !membership || !family) return null;
 
@@ -346,6 +356,7 @@ export function FamilyPage() {
       {actionError && <Alert tone="error">{actionError}</Alert>}
 
       {formOpen && (
+        <div ref={formTopRef} className="scroll-mt-24">
         <Card className="p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -737,6 +748,7 @@ export function FamilyPage() {
             </div>
           </form>
         </Card>
+        </div>
       )}
 
       {loadError && (

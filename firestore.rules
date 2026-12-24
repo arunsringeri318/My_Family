@@ -198,7 +198,15 @@ service cloud.firestore {
 
     function validRelationshipData(data, familyId, uid) {
       return data.familyId == familyId
-        && data.type in ['parent', 'spouse', 'sibling']
+        && data.type in [
+          'parent', 'father', 'mother', 'son', 'daughter',
+          'spouse', 'husband', 'wife',
+          'sibling', 'brother', 'sister',
+          'son_in_law', 'daughter_in_law', 'father_in_law', 'mother_in_law',
+          'brother_in_law', 'sister_in_law',
+          'grandparent', 'grandfather', 'grandmother', 'grandson', 'granddaughter',
+          'uncle', 'aunt', 'nephew', 'niece', 'cousin'
+        ]
         && data.fromMemberId is string
         && data.fromMemberId.matches('^[A-Za-z0-9_-]{1,128}$')
         && data.toMemberId is string

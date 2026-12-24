@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { AppError } from '../shared/errors';
 import {
+  RELATIONSHIP_TYPES,
   validateFamilyEventInput,
   validateMemberInput,
   validateRelationshipInput,
@@ -102,7 +103,9 @@ function relationshipFromDoc(id: string, data: DocumentData): FamilyRelationship
     id,
     fromMemberId: typeof data.fromMemberId === 'string' ? data.fromMemberId : '',
     toMemberId: typeof data.toMemberId === 'string' ? data.toMemberId : '',
-    type: (data.type === 'spouse' || data.type === 'sibling' ? data.type : 'parent') as RelationshipType,
+    type: (typeof data.type === 'string' && (RELATIONSHIP_TYPES as readonly string[]).includes(data.type)
+      ? data.type
+      : 'parent') as RelationshipType,
     createdBy: typeof data.createdBy === 'string' ? data.createdBy : '',
     createdAt: timestampToIso(data.createdAt),
   };

@@ -1,9 +1,10 @@
 export type FamilyRole = 'owner' | 'admin' | 'member';
 export type FamilyUserStatus = 'active' | 'disabled' | 'removed';
-import type { BloodGroup, CustomField, Gender } from '../shared/validation';
+import type { BloodGroup, CustomField, Gender, RelationshipType } from '../shared/validation';
+
+export type { RelationshipType };
 
 export type InviteRole = 'admin' | 'member';
-export type RelationshipType = 'parent' | 'spouse' | 'sibling';
 export type FamilyEventType = 'anniversary' | 'custom';
 
 export interface Family {

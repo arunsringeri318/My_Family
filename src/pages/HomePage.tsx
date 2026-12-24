@@ -12,15 +12,17 @@ import {
   MailPlus,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   UserPlus,
   Users,
 } from 'lucide-react';
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, Spinner } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import { ROLE_LABEL, friendlyEmailName, pluralize } from '@/lib/format';
+import { ROLE_LABEL, friendlyEmailName, initialsForName, pluralize } from '@/lib/format';
+import { loadFamilyMembers } from '@/lib/family-data';
 import { getFirebaseDb } from '@/lib/firebase';
-import { canManageAccess, type FamilyCounts } from '@/types/domain';
+import { canManageAccess, type FamilyCounts, type FamilyMember } from '@/types/domain';
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -39,6 +41,7 @@ export function HomePage() {
   const justJoined = Boolean((location.state as { justJoined?: boolean } | null)?.justJoined);
 
   const [counts, setCounts] = useState<FamilyCounts | null>(null);
+  const [poojaMembers, setPoojaMembers] = useState<FamilyMember[] | null>(null);
   const [countsLoading, setCountsLoading] = useState(true);
   const [countsError, setCountsError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -50,7 +53,7 @@ export function HomePage() {
     try {
       const db = getFirebaseDb();
       const nowMs = Date.now();
-      const [profilesResult, loginsResult, invitesResult] = await Promise.all([
+      const [profilesResult, loginsResult, invitesResult, membersResult] = await Promise.all([
         getCountFromServer(collection(db, 'families', family.id, 'members')),
         getCountFromServer(
           query(collection(db, 'families', family.id, 'directory'), where('status', '==', 'active')),
@@ -65,7 +68,9 @@ export function HomePage() {
               ),
             )
           : Promise.resolve(null),
+        loadFamilyMembers(family.id),
       ]);
+      setPoojaMembers(membersResult);
 
       // Pending invitations are derived from the recent list so no extra
       // composite index (or privileged read for plain members) is required.
@@ -359,6 +364,83 @@ export function HomePage() {
         </Card>
 
         <div className="space-y-6">
+          <Card className="overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-line bg-brand-soft/60 px-5 py-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand-strong">
+                  <Sparkles className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-base font-extrabold text-ink">For Pooja</h2>
+                  <p className="text-xs leading-relaxed text-muted">Family names and Nakshatra for pooja and rituals.</p>
+                </div>
+              </div>
+              {poojaMembers && poojaMembers.length > 0 && <Badge tone="brand">{poojaMembers.length}</Badge>}
+            </div>
+
+            {countsLoading && !poojaMembers ? (
+              <div className="flex items-center justify-center gap-2 px-5 py-6 text-sm font-semibold text-muted">
+                <Spinner className="h-4 w-4" />
+                Loading Nakshatra details…
+              </div>
+            ) : !poojaMembers || poojaMembers.length === 0 ? (
+              <EmptyState
+                icon={Sparkles}
+                title="No family names yet"
+                description="Add family profiles with their Nakshatra in Family and they will be listed here for pooja."
+                action={
+                  <Link
+                    to="/family"
+                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-2xl bg-brand-soft px-4 text-sm font-extrabold text-brand-strong transition-colors hover:brightness-95"
+                  >
+                    <Users className="h-4 w-4" aria-hidden="true" />
+                    Open Family
+                  </Link>
+                }
+              />
+            ) : (
+              <>
+                <ul className="divide-y divide-line">
+                  {poojaMembers.map((member) => (
+                    <li key={member.id} className="flex items-center gap-3 px-5 py-3">
+                      {member.photoDataUrl ? (
+                        <img
+                          src={member.photoDataUrl}
+                          alt=""
+                          className="h-9 w-9 shrink-0 rounded-xl border border-line object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-[0.7rem] font-extrabold text-brand-strong">
+                          {initialsForName(member.fullName)}
+                        </div>
+                      )}
+                      <p className="min-w-0 flex-1 truncate text-sm font-extrabold text-ink">{member.fullName}</p>
+                      {member.nakshatra ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand-soft px-2.5 py-1 text-[0.7rem] font-extrabold text-brand-strong">
+                          <Sparkles className="h-3 w-3" aria-hidden="true" />
+                          {member.nakshatra}
+                        </span>
+                      ) : (
+                        <span className="shrink-0 rounded-full bg-surface-3 px-2.5 py-1 text-[0.7rem] font-bold text-muted">
+                          Nakshatra not added
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <div className="border-t border-line px-5 py-3">
+                  <Link
+                    to="/family"
+                    className="inline-flex items-center gap-1.5 rounded-lg text-xs font-extrabold text-brand-strong underline-offset-4 hover:underline"
+                  >
+                    Manage Nakshatra in Family
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              </>
+            )}
+          </Card>
+
           <Card>
             <div className="flex items-center justify-between px-5 pt-5">
               <PageHeader eyebrow="Calendar" title="Coming up" />

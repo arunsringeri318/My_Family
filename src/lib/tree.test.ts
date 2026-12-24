@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  TREE_NODE_HEIGHT,
+  TREE_NODE_WIDTH,
+  TREE_SPOUSE_GAP,
   buildGenerations,
+  buildTreeLayout,
   isDuplicateRelationship,
   relationshipSentence,
   wouldCreateParentCycle,
@@ -56,6 +60,55 @@ describe('family tree helpers', () => {
     expect(isDuplicateRelationship(relationships, { fromMemberId: 'b', toMemberId: 'a', type: 'parent' })).toBe(false);
     expect(isDuplicateRelationship(relationships, { fromMemberId: 'b', toMemberId: 'a', type: 'spouse' })).toBe(false);
     expect(isDuplicateRelationship(relationships, { fromMemberId: 'd', toMemberId: 'b', type: 'spouse' })).toBe(true);
+    expect(isDuplicateRelationship(relationships, { fromMemberId: 'c', toMemberId: 'b', type: 'son' })).toBe(true);
+    expect(isDuplicateRelationship(relationships, { fromMemberId: 'd', toMemberId: 'b', type: 'husband' })).toBe(true);
+  });
+
+  it('handles extended relationship types in generations and cycles', () => {
+    const extendedMembers = [
+      member('gp', 'Grandfather'),
+      member('p', 'Father'),
+      member('m', 'Mother'),
+      member('s', 'Son'),
+      member('sil', 'Son-in-law'),
+    ];
+    const extendedRelations = [
+      rel('r1', 'gp', 'p', 'father'),
+      rel('r2', 's', 'p', 'son'),
+      rel('r3', 's', 'm', 'son'),
+      rel('r4', 'm', 'p', 'wife'),
+      rel('r5', 'sil', 'p', 'son_in_law'),
+    ];
+    const groups = buildGenerations(extendedMembers, extendedRelations);
+    expect(groups.map((group) => group.members.map((m) => m.id))).toEqual([['gp'], ['p', 'm'], ['s', 'sil']]);
+    expect(wouldCreateParentCycle(extendedRelations, 'gp', 'p', 'son')).toBe(true);
+    expect(wouldCreateParentCycle(extendedRelations, 'p', 'gp', 'son')).toBe(false);
+    expect(wouldCreateParentCycle(extendedRelations, 'sil', 's', 'son_in_law')).toBe(false);
+  });
+
+  it('lays out a top-down tree with spouse pairs and connector links', () => {
+    const layout = buildTreeLayout(members, relationships);
+    const node = (id: string) => layout.nodes.find((entry) => entry.memberId === id)!;
+    expect(layout.connected).toBe(true);
+    expect(node('a').y).toBeLessThan(node('b').y);
+    expect(node('b').y).toBe(node('d').y);
+    expect(node('b').x + TREE_NODE_WIDTH + TREE_SPOUSE_GAP).toBe(node('d').x);
+    expect(node('c').y).toBe(node('b').y + TREE_NODE_HEIGHT + 74);
+    expect(layout.links.filter((link) => link.kind === 'ancestor')).toHaveLength(2);
+    expect(layout.links.filter((link) => link.kind === 'spouse')).toHaveLength(1);
+    const spouseLink = layout.links.find((link) => link.kind === 'spouse')!;
+    expect(spouseLink.y1).toBe(node('b').y + TREE_NODE_HEIGHT / 2);
+    expect(spouseLink.x1).toBe(node('b').x + TREE_NODE_WIDTH);
+    expect(spouseLink.x2).toBe(node('d').x);
+  });
+
+  it('keeps unconnected profiles visible on the same top row', () => {
+    const layout = buildTreeLayout([member('x', 'Zara'), member('y', 'Aarav')], []);
+    expect(layout.connected).toBe(false);
+    expect(layout.nodes.map((node) => node.memberId)).toEqual(['y', 'x']);
+    expect(layout.nodes[0]!.y).toBe(layout.nodes[1]!.y);
+    expect(layout.links).toEqual([]);
+    expect(buildTreeLayout([], [])).toMatchObject({ width: 0, height: 0, nodes: [], levels: [] });
   });
 
   it('builds readable relationship sentences', () => {
@@ -68,6 +121,12 @@ describe('family tree helpers', () => {
     );
     expect(relationshipSentence({ fromMemberId: 'b', toMemberId: 'c', type: 'sibling' }, nameOf)).toBe(
       'Parent and Child are siblings',
+    );
+    expect(relationshipSentence({ fromMemberId: 'c', toMemberId: 'b', type: 'daughter' }, nameOf)).toBe(
+      'Child is the daughter of Parent',
+    );
+    expect(relationshipSentence({ fromMemberId: 'd', toMemberId: 'b', type: 'husband' }, nameOf)).toBe(
+      'Partner is the husband of Parent',
     );
   });
 });

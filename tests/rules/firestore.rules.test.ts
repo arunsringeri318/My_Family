@@ -818,7 +818,15 @@ describe('Stage 2 family profiles, relationships and events', () => {
 
     await assertFails(setDoc(doc(member.db, 'families', family.id, 'relationships', 'bad1'), relationship(family.id, 'memberA', 'p1', 'p1')));
     await assertFails(setDoc(doc(member.db, 'families', family.id, 'relationships', 'bad2'), relationship(family.id, 'memberA', 'p1', 'missing')));
-    await assertFails(setDoc(doc(member.db, 'families', family.id, 'relationships', 'bad3'), relationship(family.id, 'memberA', 'p1', 'p2', 'cousin')));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'relationships', 'bad3'), relationship(family.id, 'memberA', 'p1', 'p2', 'pet')));
+    for (const [index, type] of ['son', 'daughter', 'son_in_law', 'daughter_in_law', 'brother_in_law', 'cousin', 'granddaughter'].entries()) {
+      await assertSucceeds(
+        setDoc(
+          doc(member.db, 'families', family.id, 'relationships', `extended-${index}`),
+          relationship(family.id, 'memberA', 'p1', 'p2', type),
+        ),
+      );
+    }
     await assertFails(setDoc(doc(member.db, 'families', family.id, 'relationships', 'bad4'), relationship(family.id, 'memberA', 'p1', 'p2', 'parent', { createdBy: 'ownerA' })));
     await assertFails(setDoc(doc(member.db, 'families', family.id, 'relationships', 'bad5'), { ...relationship(family.id, 'memberA', 'p1', 'p2'), extra: true }));
     await assertFails(setDoc(doc(outsider.db, 'families', family.id, 'relationships', 'bad6'), relationship(family.id, 'outsider', 'p1', 'p2')));
