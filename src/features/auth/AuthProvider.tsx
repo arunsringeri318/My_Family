@@ -24,7 +24,7 @@ function isFamilyUserStatus(value: unknown): value is FamilyUserStatus {
 /**
  * Loads the caller's single membership document (familyUsers/{uid}) and the
  * family it belongs to (families/{familyId}). Both are read-only from the
- * browser; Cloud Functions own every write.
+ * browser; the family actions own every write.
  */
 async function fetchMembership(userId: string): Promise<Membership | null> {
   const db = getFirebaseDb();

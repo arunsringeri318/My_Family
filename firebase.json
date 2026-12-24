@@ -3,30 +3,12 @@
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
-  "storage": {
-    "rules": "storage.rules"
-  },
-  "functions": [
-    {
-      "source": "functions",
-      "codebase": "default",
-      "predeploy": [
-        "pnpm --filter @my-family/functions build"
-      ]
-    }
-  ],
   "emulators": {
     "auth": {
       "port": 9098
     },
     "firestore": {
       "port": 8181
-    },
-    "storage": {
-      "port": 9198
-    },
-    "functions": {
-      "port": 5002
     },
     "ui": {
       "enabled": false

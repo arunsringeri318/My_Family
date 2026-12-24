@@ -67,7 +67,7 @@ jobs:
         uses: actions/deploy-pages@v5
 
   firebase:
-    name: Deploy Firebase rules, indexes and Functions
+    name: Deploy Firestore rules and indexes
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -96,13 +96,11 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI }}
 
-      - name: Build Cloud Functions
-        run: pnpm --filter @my-family/functions build
-
-      # The web app is hosted on GitHub Pages; Firebase only hosts the backend.
-      - name: Deploy to Firebase project myfamilysingeri
+      # The web app is hosted on GitHub Pages; Firebase only provides Auth,
+      # Firestore and these security rules/indexes (Spark plan compatible).
+      - name: Deploy Firestore rules and indexes to myfamilysingeri
         run: >
           pnpm dlx firebase-tools@16.0.1 deploy
           --project myfamilysingeri
-          --only firestore:rules,firestore:indexes,storage,functions
+          --only firestore:rules,firestore:indexes
           --non-interactive

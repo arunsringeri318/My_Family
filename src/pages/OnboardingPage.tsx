@@ -5,7 +5,7 @@ import { AuthCard, AuthLayout } from '@/components/AuthLayout';
 import { Alert, Button, Field, Input } from '@/components/ui';
 import { EmailVerificationNotice } from '@/features/auth/EmailVerificationNotice';
 import { useAuth } from '@/features/auth/auth-context';
-import { invokeFunction } from '@/lib/api';
+import { bootstrapFamily } from '@/lib/family-client';
 import { getErrorMessage } from '@/lib/errors';
 import { validateFamilyName } from '@/lib/validation';
 
@@ -65,7 +65,7 @@ export function OnboardingPage() {
 
     setSubmitting(true);
     try {
-      await invokeFunction('bootstrapFamily', { familyName: result.value });
+      await bootstrapFamily(result.value);
       const refreshed = await refreshMembership();
       if (!refreshed || refreshed.status !== 'active') {
         setFormError('Your family was created, but we could not load it yet. Please try again.');

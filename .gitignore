@@ -6,13 +6,11 @@ coverage
 !.env.example
 *.tsbuildinfo
 .DS_Store
-functions/lib
 .firebase
 firebase-debug.log*
 firestore-debug.log*
 database-debug.log*
 pubsub-debug.log*
 ui-debug.log*
-storage-debug.log*
 playwright-report
 test-results

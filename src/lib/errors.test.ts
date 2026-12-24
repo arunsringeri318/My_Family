@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ERROR_MESSAGES } from '../../functions/src/shared/errors';
+import { ERROR_MESSAGES } from '../shared/errors';
 import { safeNextPath } from './api';
 import {
   getAuthErrorMessage,
   getErrorMessage,
   getFirestoreErrorMessage,
-  getFunctionErrorMessage,
+  messageForCode,
 } from './errors';
 
 describe('getAuthErrorMessage', () => {
@@ -29,32 +29,6 @@ describe('getAuthErrorMessage', () => {
   });
 });
 
-describe('Cloud Function error parsing', () => {
-  it('prefers the stable domain code attached by the function', () => {
-    const error = {
-      code: 'functions/failed-precondition',
-      message: 'internal-ish message',
-      details: { code: 'invitation_expired' },
-    };
-    expect(getFunctionErrorMessage(error, 'fallback')).toBe(ERROR_MESSAGES.invitation_expired);
-  });
-
-  it('maps transport and auth codes without trusting server text', () => {
-    expect(getFunctionErrorMessage({ code: 'functions/unauthenticated', message: 'x' }, 'fallback')).toBe(
-      ERROR_MESSAGES.not_authenticated,
-    );
-    expect(getFunctionErrorMessage({ code: 'functions/unavailable', message: 'x' }, 'fallback')).toMatch(
-      /could not reach the server/i,
-    );
-    expect(getFunctionErrorMessage({ code: 'functions/internal', message: 'stack' }, 'fallback')).toBe(
-      ERROR_MESSAGES.internal_error,
-    );
-    expect(
-      getFunctionErrorMessage({ code: 'functions/failed-precondition', message: 'raw details' }, 'fallback'),
-    ).toBe('fallback');
-  });
-});
-
 describe('Firestore error parsing', () => {
   it('maps Firestore client errors to safe messages', () => {
     expect(getFirestoreErrorMessage({ code: 'permission-denied' })).toBe(ERROR_MESSAGES.forbidden);
@@ -62,6 +36,13 @@ describe('Firestore error parsing', () => {
     expect(getFirestoreErrorMessage({ code: 'failed-precondition' })).toMatch(/indexes/i);
     expect(getFirestoreErrorMessage({ code: 'not-found' })).toBe(ERROR_MESSAGES.family_not_found);
     expect(getFirestoreErrorMessage(new Error('raw'), 'fallback')).toBe('fallback');
+  });
+});
+
+describe('messageForCode', () => {
+  it('returns the stable safe message for a domain code', () => {
+    expect(messageForCode('invitation_expired')).toBe(ERROR_MESSAGES.invitation_expired);
+    expect(messageForCode('forbidden')).toBe(ERROR_MESSAGES.forbidden);
   });
 });
 

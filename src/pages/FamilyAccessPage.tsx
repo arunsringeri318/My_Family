@@ -34,7 +34,7 @@ import {
   type BadgeTone,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
-import { invokeFunction } from '@/lib/api';
+import { inviteMember, manageFamilyUser, revokeInvitation } from '@/lib/family-client';
 import { cn } from '@/lib/cn';
 import { getErrorMessage } from '@/lib/errors';
 import {
@@ -230,7 +230,7 @@ export function FamilyAccessPage() {
 
     setInviting(true);
     try {
-      const result = await invokeFunction<InviteResponse>('inviteMember', {
+      const result: InviteResponse = await inviteMember({
         email: parsed.value.email,
         role: parsed.value.role,
         expiresInDays: parsed.value.expiresInDays,
@@ -265,7 +265,8 @@ export function FamilyAccessPage() {
     setActionError(null);
     setBusyKey(`${invitation.id}:revoke`);
     try {
-      await invokeFunction('revokeInvitation', { familyId: family?.id, invitationId: invitation.id });
+      if (!family) return;
+      await revokeInvitation(family.id, invitation.id);
       if (inviteLink?.url.endsWith(invitation.id)) setInviteLink(null);
       setActionMessage(`Invitation for ${invitation.email} was revoked. Its link can no longer be used.`);
       await loadDirectory(false);
@@ -284,14 +285,14 @@ export function FamilyAccessPage() {
   }
 
   async function changeRole(target: FamilyUserDirectoryRow, nextRole: InviteRole) {
-    if (nextRole === target.role) return;
+    if (!family || nextRole === target.role) return;
     setActionMessage(null);
     setActionError(null);
     setBusyKey(`${target.user_id}:role`);
     try {
-      await invokeFunction('manageFamilyUser', {
+      await manageFamilyUser({
         action: 'set_role',
-        familyId: family?.id,
+        familyId: family.id,
         targetUserId: target.user_id,
         role: nextRole,
       });
@@ -305,13 +306,14 @@ export function FamilyAccessPage() {
   }
 
   async function reactivate(target: FamilyUserDirectoryRow) {
+    if (!family) return;
     setActionMessage(null);
     setActionError(null);
     setBusyKey(`${target.user_id}:status`);
     try {
-      await invokeFunction('manageFamilyUser', {
+      await manageFamilyUser({
         action: 'set_status',
-        familyId: family?.id,
+        familyId: family.id,
         targetUserId: target.user_id,
         status: 'active',
       });
@@ -325,7 +327,7 @@ export function FamilyAccessPage() {
   }
 
   async function handleConfirm() {
-    if (!confirmState) return;
+    if (!confirmState || !family) return;
     const { kind, person } = confirmState;
     setActionMessage(null);
     setActionError(null);
@@ -333,9 +335,9 @@ export function FamilyAccessPage() {
 
     try {
       if (kind === 'transfer') {
-        await invokeFunction('manageFamilyUser', {
+        await manageFamilyUser({
           action: 'transfer_ownership',
-          familyId: family?.id,
+          familyId: family.id,
           targetUserId: person.user_id,
         });
         setActionMessage(
@@ -344,9 +346,9 @@ export function FamilyAccessPage() {
         await refreshMembership();
         await loadDirectory(false);
       } else {
-        await invokeFunction('manageFamilyUser', {
+        await manageFamilyUser({
           action: 'set_status',
-          familyId: family?.id,
+          familyId: family.id,
           targetUserId: person.user_id,
           status: kind === 'remove' ? 'removed' : 'disabled',
         });

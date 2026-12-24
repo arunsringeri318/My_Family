@@ -1,5 +1,5 @@
 /**
- * Validation shared by the browser app and Cloud Functions.
+ * Validation shared by the UI forms and the client-side family actions.
  * Keep this module free of runtime-specific APIs (no DOM, no Node imports).
  */
 

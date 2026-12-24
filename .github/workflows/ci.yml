@@ -26,7 +26,7 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      # firebase-tools 16 needs Java 25+ to run the Firestore/Auth/Functions emulators.
+      # firebase-tools 16 needs Java 25+ to run the Firestore/Auth emulators.
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -35,7 +35,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Typecheck web app and Cloud Functions
+      - name: Typecheck
         run: pnpm typecheck
 
       - name: Lint
@@ -44,13 +44,10 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
-      - name: Build Cloud Functions
-        run: pnpm --filter @my-family/functions build
-
       - name: Firestore rules tests (emulator)
         run: pnpm test:rules
 
-      - name: Callable Functions integration tests (emulators)
+      - name: Firestore actions integration tests (emulators)
         run: pnpm test:integration
 
       - name: Build web app

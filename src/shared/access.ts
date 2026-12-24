@@ -1,4 +1,4 @@
-import { AppError } from '../shared/errors';
+import { AppError } from './errors';
 
 export type FamilyRole = 'owner' | 'admin' | 'member';
 export type FamilyUserStatus = 'active' | 'disabled' | 'removed';

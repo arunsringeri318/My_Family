@@ -1,4 +1,4 @@
-import { ERROR_MESSAGES, type AppErrorCode } from '../../functions/src/shared/errors';
+import { ERROR_MESSAGES, type AppErrorCode } from '../shared/errors';
 
 const NETWORK_MESSAGE = 'We could not reach the server. Check your internet connection and try again.';
 
@@ -53,35 +53,6 @@ export function getAuthErrorMessage(error: unknown, fallback = 'Something went w
   return fallback;
 }
 
-function appErrorDetail(error: unknown): AppErrorCode | null {
-  const details = asErrorLike(error).details;
-  if (typeof details !== 'object' || details === null) return null;
-  const code = (details as { code?: unknown }).code;
-  if (typeof code === 'string' && Object.prototype.hasOwnProperty.call(ERROR_MESSAGES, code)) {
-    return code as AppErrorCode;
-  }
-  return null;
-}
-
-/** Converts callable Cloud Function errors into readable, safe messages. */
-export function getFunctionErrorMessage(error: unknown, fallback: string): string {
-  const detail = appErrorDetail(error);
-  if (detail) return ERROR_MESSAGES[detail];
-
-  const like = asErrorLike(error);
-  const code = codeFrom(error);
-  if (code === 'functions/unauthenticated') return ERROR_MESSAGES.not_authenticated;
-  if (code === 'functions/permission-denied') return ERROR_MESSAGES.forbidden;
-  if (code === 'functions/unavailable' || code === 'functions/deadline-exceeded') return NETWORK_MESSAGE;
-  if (code === 'functions/internal' || code === 'functions/unknown') return ERROR_MESSAGES.internal_error;
-
-  const message = (like.message ?? '').toLowerCase();
-  if (message.includes('network') || message.includes('failed to fetch') || message.includes('offline')) {
-    return NETWORK_MESSAGE;
-  }
-  return fallback;
-}
-
 /** Maps Firestore client errors to friendly text without exposing internals. */
 export function getFirestoreErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
   const code = codeFrom(error);
@@ -93,6 +64,11 @@ export function getFirestoreErrorMessage(error: unknown, fallback = 'Something w
   }
   if (code === 'not-found') return ERROR_MESSAGES.family_not_found;
   return fallback;
+}
+
+/** Builds a safe user-facing message for a stable domain error code. */
+export function messageForCode(code: AppErrorCode): string {
+  return ERROR_MESSAGES[code];
 }
 
 export function getErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {

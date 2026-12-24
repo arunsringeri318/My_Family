@@ -5,12 +5,9 @@ import { AuthCard, AuthLayout } from '@/components/AuthLayout';
 import { Alert, Button, FullPageLoader, Spinner } from '@/components/ui';
 import { EmailVerificationNotice } from '@/features/auth/EmailVerificationNotice';
 import { useAuth } from '@/features/auth/auth-context';
-import { invokeFunction } from '@/lib/api';
+import { acceptInvitation as acceptInvitationAction } from '@/lib/family-client';
 import { getErrorMessage } from '@/lib/errors';
 
-interface AcceptResponse {
-  familyId: string;
-}
 
 export function AcceptInvitePage() {
   const navigate = useNavigate();
@@ -29,7 +26,7 @@ export function AcceptInvitePage() {
     setError(null);
     setSubmitting(true);
     try {
-      await invokeFunction<AcceptResponse>('acceptInvitation', { invitationId: invitationId ?? null });
+      await acceptInvitationAction(invitationId ?? null);
       await refreshMembership();
       navigate('/', { replace: true, state: { justJoined: true } });
     } catch (caught) {

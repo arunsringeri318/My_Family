@@ -7,7 +7,7 @@ import { AcceptInvitePage } from './AcceptInvitePage';
 const INVITATION_ID = 'inviteDoc1234567890ab';
 
 const mocks = vi.hoisted(() => ({
-  invokeFunction: vi.fn(),
+  acceptInvitation: vi.fn(),
   refreshMembership: vi.fn(),
   signOut: vi.fn(),
   authState: {
@@ -31,8 +31,11 @@ vi.mock('@/features/auth/auth-context', () => ({
   useAuth: () => mocks.authState,
 }));
 
+vi.mock('@/lib/family-client', () => ({
+  acceptInvitation: mocks.acceptInvitation,
+}));
+
 vi.mock('@/lib/api', () => ({
-  invokeFunction: mocks.invokeFunction,
   actionCodeSettings: () => ({ url: 'http://localhost/auth/action', handleCodeInApp: true }),
 }));
 
@@ -58,7 +61,7 @@ function renderAccept() {
 
 describe('AcceptInvitePage', () => {
   beforeEach(() => {
-    mocks.invokeFunction.mockReset();
+    mocks.acceptInvitation.mockReset();
     mocks.refreshMembership.mockReset();
     mocks.authState.user = { uid: 'uid-1', email: 'invitee@example.test', emailVerified: true };
     mocks.authState.membership = null;
@@ -69,7 +72,7 @@ describe('AcceptInvitePage', () => {
   });
 
   it('accepts the invitation with the URL id, refreshes access and opens the family home', async () => {
-    mocks.invokeFunction.mockResolvedValue({ familyId: 'family-b' });
+    mocks.acceptInvitation.mockResolvedValue({ familyId: 'family-b' });
     mocks.refreshMembership.mockResolvedValue({ status: 'active' });
     const user = userEvent.setup();
     renderAccept();
@@ -78,12 +81,12 @@ describe('AcceptInvitePage', () => {
     await user.click(screen.getByRole('button', { name: /accept invitation/i }));
 
     expect(await screen.findByText('Family home destination')).toBeInTheDocument();
-    expect(mocks.invokeFunction).toHaveBeenCalledWith('acceptInvitation', { invitationId: INVITATION_ID });
+    expect(mocks.acceptInvitation).toHaveBeenCalledWith(INVITATION_ID);
     expect(mocks.refreshMembership).toHaveBeenCalledTimes(1);
   });
 
   it('shows the server error and does not navigate when the invitation is expired', async () => {
-    mocks.invokeFunction.mockRejectedValue(
+    mocks.acceptInvitation.mockRejectedValue(
       new Error('This invitation has expired. Ask an owner or admin to resend it.'),
     );
     const user = userEvent.setup();
@@ -114,7 +117,7 @@ describe('AcceptInvitePage', () => {
 
     expect(screen.getByText(/Verify your email address/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /accept invitation/i })).not.toBeInTheDocument();
-    expect(mocks.invokeFunction).not.toHaveBeenCalled();
+    expect(mocks.acceptInvitation).not.toHaveBeenCalled();
   });
 
   it('redirects people who already have active membership to their family home', () => {

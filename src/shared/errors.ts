@@ -1,5 +1,5 @@
 /**
- * Stable domain errors and user-safe messages, shared by Cloud Functions and
+ * Stable domain errors and user-safe messages, shared by the family actions and
  * the browser. Never put internal error details in these messages.
  */
 

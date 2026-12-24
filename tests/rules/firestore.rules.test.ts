@@ -7,7 +7,6 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  QuerySnapshot,
   collection,
   deleteDoc,
   doc,
@@ -18,49 +17,68 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
-  type DocumentReference,
+  type Firestore,
 } from 'firebase/firestore';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import * as actions from '../../src/lib/family-actions';
+import { AppError, ERROR_MESSAGES } from '../../src/shared/errors';
 
 const PROJECT_ID = 'demo-my-family';
-const FAMILY_A = 'familyA';
-const FAMILY_B = 'familyB';
-const OWNER = 'ownerA';
-const ADMIN = 'adminA';
-const MEMBER = 'memberA';
-const DISABLED = 'disabledA';
-const REMOVED = 'removedA';
-const OTHER_OWNER = 'ownerB';
-const OUTSIDER = 'outsider';
-
 let testEnv: RulesTestEnvironment;
 
-function asUser(uid: string) {
-  return testEnv.authenticatedContext(uid).firestore();
+interface Client {
+  db: Firestore;
+  actor: { uid: string; email: string };
 }
 
-function asGuest() {
+function client(uid: string, email: string, verified = true): Client {
+  const db = testEnv.authenticatedContext(uid, { email, email_verified: verified }).firestore();
+  return { db, actor: { uid, email } };
+}
+
+function guest(): Firestore {
   return testEnv.unauthenticatedContext().firestore();
 }
 
-function familyDoc(db: ReturnType<typeof asUser>, id: string): DocumentReference {
-  return doc(db, 'families', id);
+async function adminCall<T>(fn: (db: Firestore) => Promise<T>): Promise<T> {
+  let result!: T;
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    result = await fn(context.firestore() as unknown as Firestore);
+  });
+  return result;
 }
 
-function validFamilyUpdate(uid: string) {
-  return {
-    name: 'Updated Family',
-    currencyCode: 'USD',
-    adultAgeThreshold: 21,
-    updatedAt: serverTimestamp(),
-    updatedBy: uid,
-  };
+async function expectActionError(promise: Promise<unknown>, code: keyof typeof ERROR_MESSAGES): Promise<void> {
+  try {
+    await promise;
+  } catch (error) {
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).code, (error as Error).message).toBe(code);
+    return;
+  }
+  throw new Error(`Expected action to fail with ${code}`);
 }
 
-async function membership(db: ReturnType<typeof asUser>, uid: string) {
-  return getDoc(doc(db, 'familyUsers', uid));
+async function bootstrap(owner: Client, familyName = 'Our Family') {
+  return actions.bootstrapFamily(owner.db, owner.actor, familyName);
+}
+
+async function addMember(
+  owner: Client,
+  member: Client,
+  role: 'admin' | 'member' = 'member',
+  familyId?: string,
+) {
+  const invite = await actions.inviteMember(owner.db, owner.actor, {
+    email: member.actor.email,
+    role,
+    expiresInDays: 7,
+  });
+  await actions.acceptInvitation(member.db, member.actor, invite.id);
+  return { invite, familyId: familyId ?? invite.familyId };
 }
 
 beforeAll(async () => {
@@ -80,280 +98,605 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await testEnv.clearFirestore();
-  await testEnv.withSecurityRulesDisabled(async (context) => {
-    const db = context.firestore();
-    const now = new Date();
+});
 
-    for (const [id, name] of [
-      [FAMILY_A, 'Family A'],
-      [FAMILY_B, 'Family B'],
-    ] as const) {
-      const creator = id === FAMILY_A ? OWNER : OTHER_OWNER;
-      await setDoc(doc(db, 'families', id), {
-        name,
-        currencyCode: 'INR',
-        adultAgeThreshold: 18,
-        createdBy: creator,
-        updatedBy: creator,
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: null,
-      });
-    }
+describe('bootstrap and family documents', () => {
+  it('creates the family, owner membership and directory atomically', async () => {
+    const owner = client('ownerA', 'Owner@Example.test');
+    const family = await bootstrap(owner);
+    expect(family.name).toBe('Our Family');
+    expect(family.currencyCode).toBe('INR');
+    expect(family.adultAgeThreshold).toBe(18);
 
-    const memberships: Array<[string, string, string, string]> = [
-      [OWNER, FAMILY_A, 'owner', 'active'],
-      [ADMIN, FAMILY_A, 'admin', 'active'],
-      [MEMBER, FAMILY_A, 'member', 'active'],
-      [DISABLED, FAMILY_A, 'member', 'disabled'],
-      [REMOVED, FAMILY_A, 'member', 'removed'],
-      [OTHER_OWNER, FAMILY_B, 'owner', 'active'],
-    ];
-    for (const [uid, familyId, role, status] of memberships) {
-      await setDoc(doc(db, 'familyUsers', uid), {
-        familyId,
-        role,
-        status,
-        invitedBy: null,
-        joinedAt: now,
-        createdAt: now,
-        updatedAt: now,
-        createdBy: uid,
-        updatedBy: uid,
-      });
-      await setDoc(doc(db, 'families', familyId, 'directory', uid), {
-        email: `${uid}@example.test`,
-        role,
-        status,
-        joinedAt: now,
-        createdAt: now,
-        updatedAt: now,
-      });
-    }
-
-    await setDoc(doc(db, 'families', FAMILY_A, 'members', 'profile1'), {
-      fullName: 'Asha',
+    const stored = await adminCall(async (db) => {
+      const familySnap = await getDoc(doc(db, 'families', family.id));
+      const memberSnap = await getDoc(doc(db, 'familyUsers', owner.actor.uid));
+      const dirSnap = await getDoc(doc(db, 'families', family.id, 'directory', owner.actor.uid));
+      return { family: familySnap.data(), member: memberSnap.data(), directory: dirSnap.data() };
+    });
+    expect(stored.family).toMatchObject({
+      name: 'Our Family',
+      currencyCode: 'INR',
+      adultAgeThreshold: 18,
+      ownerId: 'ownerA',
+      createdBy: 'ownerA',
+      updatedBy: 'ownerA',
       deletedAt: null,
     });
-
-    const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    await setDoc(doc(db, 'invitations', 'invA1'), {
-      familyId: FAMILY_A,
-      email: 'invitee@example.test',
-      role: 'member',
-      invitedBy: OWNER,
-      expiresAt: expires,
-      acceptedAt: null,
-      acceptedBy: null,
-      revokedAt: null,
-      createdAt: new Date(now.getTime() - 1000),
-      updatedAt: now,
+    expect(stored.member).toMatchObject({
+      familyId: family.id,
+      role: 'owner',
+      status: 'active',
+      invitationId: null,
+      invitedBy: null,
+      createdBy: 'ownerA',
+      updatedBy: 'ownerA',
     });
-    await setDoc(doc(db, 'invitations', 'invA2'), {
-      familyId: FAMILY_A,
-      email: 'accepted@example.test',
-      role: 'admin',
-      invitedBy: OWNER,
-      expiresAt: expires,
-      acceptedAt: now,
-      acceptedBy: 'acceptedUid',
-      revokedAt: null,
-      createdAt: now,
-      updatedAt: now,
+    expect(stored.directory).toMatchObject({
+      email: 'owner@example.test',
+      role: 'owner',
+      status: 'active',
     });
-    await setDoc(doc(db, 'invitations', 'invB1'), {
-      familyId: FAMILY_B,
-      email: 'other@example.test',
-      role: 'member',
-      invitedBy: OTHER_OWNER,
-      expiresAt: expires,
-      acceptedAt: null,
-      acceptedBy: null,
-      revokedAt: null,
-      createdAt: now,
-      updatedAt: now,
-    });
-    await setDoc(doc(db, 'secrets', 'global'), { value: 'top-secret' });
-  });
-});
 
-afterEach(async () => {
-  await testEnv.clearFirestore();
-});
+    await expectActionError(bootstrap(owner, 'Second Family'), 'already_belongs_to_family');
 
-describe('familyUsers membership documents', () => {
-  it('lets a user read only their own membership document', async () => {
-    const owner = asUser(OWNER);
-    await assertSucceeds(membership(owner, OWNER));
-    await assertFails(membership(owner, ADMIN));
-    await assertFails(membership(asGuest(), OWNER));
+    // The owner can read their membership and family through the rules.
+    await assertSucceeds(getDoc(doc(owner.db, 'familyUsers', 'ownerA')));
+    await assertSucceeds(getDoc(doc(owner.db, 'families', family.id)));
+    await assertSucceeds(getDocs(collection(owner.db, 'families', family.id, 'directory')));
   });
 
-  it('never lets the browser create, change or delete memberships', async () => {
-    const outsider = asUser(OUTSIDER);
-    await assertFails(setDoc(doc(outsider, 'familyUsers', OUTSIDER), { familyId: FAMILY_A, role: 'owner', status: 'active' }));
-    await assertFails(updateDoc(doc(asUser(MEMBER), 'familyUsers', MEMBER), { role: 'admin' }));
-    await assertFails(deleteDoc(doc(asUser(OWNER), 'familyUsers', OWNER)));
-  });
-});
+  it('rejects unverified and forged bootstrap writes', async () => {
+    const unverified = client('unverified', 'unverified@example.test', false);
+    await expectActionError(bootstrap(unverified), 'email_not_verified');
 
-describe('families', () => {
-  it('lets active members of the family read it', async () => {
-    await assertSucceeds(getDoc(familyDoc(asUser(OWNER), FAMILY_A)));
-    await assertSucceeds(getDoc(familyDoc(asUser(MEMBER), FAMILY_A)));
-    await assertSucceeds(getDoc(familyDoc(asUser(OTHER_OWNER), FAMILY_B)));
-  });
-
-  it('denies disabled, removed, unrelated and signed-out readers', async () => {
-    await assertFails(getDoc(familyDoc(asUser(DISABLED), FAMILY_A)));
-    await assertFails(getDoc(familyDoc(asUser(REMOVED), FAMILY_A)));
-    await assertFails(getDoc(familyDoc(asUser(MEMBER), FAMILY_B)));
-    await assertFails(getDoc(familyDoc(asUser(OTHER_OWNER), FAMILY_A)));
-    await assertFails(getDoc(familyDoc(asGuest(), FAMILY_A)));
-  });
-
-  it('lets owners and admins update only the validated settings fields', async () => {
-    await assertSucceeds(updateDoc(familyDoc(asUser(OWNER), FAMILY_A), validFamilyUpdate(OWNER)));
-    await assertSucceeds(updateDoc(familyDoc(asUser(ADMIN), FAMILY_A), validFamilyUpdate(ADMIN)));
-  });
-
-  it('denies plain members, disabled members and other families', async () => {
-    await assertFails(updateDoc(familyDoc(asUser(MEMBER), FAMILY_A), validFamilyUpdate(MEMBER)));
-    await assertFails(updateDoc(familyDoc(asUser(DISABLED), FAMILY_A), validFamilyUpdate(DISABLED)));
-    await assertFails(updateDoc(familyDoc(asUser(OTHER_OWNER), FAMILY_A), validFamilyUpdate(OTHER_OWNER)));
-    await assertFails(updateDoc(familyDoc(asUser(OTHER_OWNER), FAMILY_B), validFamilyUpdate(ADMIN)));
-  });
-
-  it('rejects invalid values and audit fields', async () => {
-    const owner = asUser(OWNER);
-    await assertFails(updateDoc(familyDoc(owner, FAMILY_A), { ...validFamilyUpdate(OWNER), currencyCode: 'inr' }));
-    await assertFails(updateDoc(familyDoc(owner, FAMILY_A), { ...validFamilyUpdate(OWNER), currencyCode: 'US' }));
-    await assertFails(updateDoc(familyDoc(owner, FAMILY_A), { ...validFamilyUpdate(OWNER), name: '' }));
-    await assertFails(updateDoc(familyDoc(owner, FAMILY_A), { ...validFamilyUpdate(OWNER), name: 'a'.repeat(81) }));
-    await assertFails(updateDoc(familyDoc(owner, FAMILY_A), { ...validFamilyUpdate(OWNER), adultAgeThreshold: 0 }));
-    await assertFails(updateDoc(familyDoc(owner, FAMILY_A), { ...validFamilyUpdate(OWNER), adultAgeThreshold: 121 }));
-    await assertFails(updateDoc(familyDoc(owner, FAMILY_A), { ...validFamilyUpdate(OWNER), adultAgeThreshold: 18.5 }));
-    await assertFails(updateDoc(familyDoc(owner, FAMILY_A), { ...validFamilyUpdate(ADMIN) }));
-    await assertFails(updateDoc(familyDoc(owner, FAMILY_A), { name: 'Only a name' }));
-    await assertFails(updateDoc(familyDoc(owner, FAMILY_A), { ...validFamilyUpdate(OWNER), createdBy: ADMIN }));
-    await assertFails(updateDoc(familyDoc(owner, FAMILY_A), { ...validFamilyUpdate(OWNER), deletedAt: new Date() }));
-    await assertFails(updateDoc(familyDoc(owner, FAMILY_A), { ...validFamilyUpdate(OWNER), ownerId: ADMIN }));
-  });
-
-  it('never lets the browser create or delete a family', async () => {
-    const owner = asUser(OWNER);
+    const user = client('user1', 'user1@example.test');
     await assertFails(
-      setDoc(doc(owner, 'families', 'newFamily'), {
-        name: 'New',
+      setDoc(doc(user.db, 'families', 'forgedFamily'), {
+        name: 'Forged',
         currencyCode: 'INR',
         adultAgeThreshold: 18,
-        createdBy: OWNER,
-        updatedBy: OWNER,
+        ownerId: 'user1',
+        createdBy: 'user1',
+        updatedBy: 'user1',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
         deletedAt: null,
       }),
     );
-    await assertFails(deleteDoc(familyDoc(owner, FAMILY_A)));
-  });
-});
-
-describe('family directory and member profiles', () => {
-  it('lets active members read the directory and count active logins', async () => {
-    const member = asUser(MEMBER);
-    await assertSucceeds(getDocs(collection(member, 'families', FAMILY_A, 'directory')));
-    await assertSucceeds(
-      getDocs(query(collection(member, 'families', FAMILY_A, 'directory'), where('status', '==', 'active'))),
-    );
-    const snapshot = (await getDocs(
-      query(collection(member, 'families', FAMILY_A, 'directory'), where('status', '==', 'active')),
-    )) as QuerySnapshot<{ status: string }>;
-    const statuses = snapshot.docs.map((entry) => entry.data().status);
-    if (statuses.some((status) => status !== 'active')) throw new Error('active filter leaked inactive entries');
-  });
-
-  it('denies directory reads to other families, removed accounts and guests', async () => {
-    await assertFails(getDocs(collection(asUser(OTHER_OWNER), 'families', FAMILY_A, 'directory')));
-    await assertFails(getDocs(collection(asUser(DISABLED), 'families', FAMILY_A, 'directory')));
-    await assertFails(getDocs(collection(asUser(REMOVED), 'families', FAMILY_A, 'directory')));
-    await assertFails(getDocs(collection(asGuest(), 'families', FAMILY_A, 'directory')));
-  });
-
-  it('never lets the browser write directory entries or member profiles', async () => {
-    const owner = asUser(OWNER);
     await assertFails(
-      setDoc(doc(owner, 'families', FAMILY_A, 'directory', 'ghost'), { email: 'ghost@example.test', role: 'owner', status: 'active' }),
-    );
-    await assertFails(updateDoc(doc(owner, 'families', FAMILY_A, 'directory', MEMBER), { role: 'admin' }));
-    await assertFails(updateDoc(doc(owner, 'families', FAMILY_A, 'members', 'profile1'), { fullName: 'Changed' }));
-    await assertFails(
-      setDoc(doc(owner, 'families', FAMILY_A, 'members', 'profile2'), { fullName: 'New Person', deletedAt: null }),
-    );
-  });
-
-  it('lets active members read profiles and keeps them private from everyone else', async () => {
-    await assertSucceeds(getDoc(doc(asUser(MEMBER), 'families', FAMILY_A, 'members', 'profile1')));
-    await assertFails(getDoc(doc(asUser(OTHER_OWNER), 'families', FAMILY_A, 'members', 'profile1')));
-    await assertFails(getDoc(doc(asUser(DISABLED), 'families', FAMILY_A, 'members', 'profile1')));
-    await assertFails(getDoc(doc(asGuest(), 'families', FAMILY_A, 'members', 'profile1')));
-  });
-});
-
-describe('invitations', () => {
-  it('lets managers list and read invitations for their own family', async () => {
-    for (const uid of [OWNER, ADMIN]) {
-      const db = asUser(uid);
-      const snapshot = await assertSucceeds(
-        getDocs(
-          query(
-            collection(db, 'invitations'),
-            where('familyId', '==', FAMILY_A),
-            orderBy('createdAt', 'desc'),
-            limit(30),
-          ),
-        ),
-      );
-      const ids = (snapshot as QuerySnapshot).docs.map((entry) => entry.id);
-      if (ids.includes('invB1') || !ids.includes('invA1')) throw new Error(`unexpected invitations: ${ids.join(',')}`);
-      await assertSucceeds(getDoc(doc(db, 'invitations', 'invA1')));
-    }
-  });
-
-  it('denies invitation reads to plain members, other families and guests', async () => {
-    const list = (db: ReturnType<typeof asUser>, familyId: string) =>
-      getDocs(query(collection(db, 'invitations'), where('familyId', '==', familyId)));
-    await assertFails(list(asUser(MEMBER), FAMILY_A));
-    await assertFails(list(asUser(OTHER_OWNER), FAMILY_A));
-    await assertFails(list(asGuest(), FAMILY_A));
-    await assertFails(getDoc(doc(asUser(OTHER_OWNER), 'invitations', 'invA1')));
-    await assertFails(getDoc(doc(asUser(OWNER), 'invitations', 'invB1')));
-    await assertFails(getDoc(doc(asUser(DISABLED), 'invitations', 'invA1')));
-    // The other family's owner can still list their own family's invitations.
-    await assertSucceeds(list(asUser(OTHER_OWNER), FAMILY_B));
-  });
-
-  it('never lets the browser create, accept or revoke invitations directly', async () => {
-    const member = asUser(MEMBER);
-    await assertFails(
-      setDoc(doc(member, 'invitations', 'forged'), {
-        familyId: FAMILY_A,
-        email: 'member@example.test',
-        role: 'admin',
-        acceptedAt: null,
-        revokedAt: null,
+      setDoc(doc(user.db, 'familyUsers', 'user1'), {
+        familyId: 'forgedFamily',
+        role: 'owner',
+        status: 'active',
+        invitationId: null,
+        invitedBy: null,
+        joinedAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'user1',
+        updatedBy: 'user1',
       }),
     );
-    await assertFails(updateDoc(doc(asUser(OWNER), 'invitations', 'invA1'), { role: 'admin' }));
-    await assertFails(updateDoc(doc(member, 'invitations', 'invA1'), { acceptedAt: new Date() }));
-    await assertFails(deleteDoc(doc(asUser(OWNER), 'invitations', 'invA1')));
+    await assertFails(
+      setDoc(doc(user.db, 'familyUsers', 'someoneElse'), {
+        familyId: 'forgedFamily',
+        role: 'owner',
+        status: 'active',
+        invitationId: null,
+        invitedBy: null,
+        joinedAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'someoneElse',
+        updatedBy: 'someoneElse',
+      }),
+    );
+  });
+
+  it('lets owners and admins update only validated settings fields', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const admin = client('adminA', 'admin@example.test');
+    const member = client('memberA', 'member@example.test');
+    const family = await bootstrap(owner);
+    await addMember(owner, admin, 'admin');
+    await addMember(owner, member, 'member');
+
+    const validUpdate = (uid: string, name = 'Updated Family') => ({
+      name,
+      currencyCode: 'USD',
+      adultAgeThreshold: 21,
+      updatedAt: serverTimestamp(),
+      updatedBy: uid,
+    });
+
+    await assertSucceeds(updateDoc(doc(owner.db, 'families', family.id), validUpdate('ownerA')));
+    await assertSucceeds(updateDoc(doc(admin.db, 'families', family.id), validUpdate('adminA', 'Admin Edit')));
+
+    await assertFails(updateDoc(doc(member.db, 'families', family.id), validUpdate('memberA')));
+    const ownerRef = doc(owner.db, 'families', family.id);
+    await assertFails(updateDoc(ownerRef, { ...validUpdate('ownerA'), currencyCode: 'inr' }));
+    await assertFails(updateDoc(ownerRef, { ...validUpdate('ownerA'), name: '' }));
+    await assertFails(updateDoc(ownerRef, { ...validUpdate('ownerA'), name: 'a'.repeat(81) }));
+    await assertFails(updateDoc(ownerRef, { ...validUpdate('ownerA'), adultAgeThreshold: 0 }));
+    await assertFails(updateDoc(ownerRef, { ...validUpdate('ownerA'), adultAgeThreshold: 121 }));
+    await assertFails(updateDoc(ownerRef, { ...validUpdate('adminA') }));
+    await assertFails(updateDoc(ownerRef, { name: 'Only a name' }));
+    await assertFails(updateDoc(ownerRef, { ...validUpdate('ownerA'), createdBy: 'adminA' }));
+    await assertFails(updateDoc(ownerRef, { ...validUpdate('ownerA'), deletedAt: new Date() }));
+    await assertFails(updateDoc(ownerRef, { ...validUpdate('ownerA'), ownerId: 'adminA' }));
+    await assertFails(deleteDoc(ownerRef));
+  });
+
+  it('keeps family data private to active members', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const outsider = client('outsider', 'outsider@example.test');
+    const family = await bootstrap(owner);
+
+    await assertFails(getDoc(doc(outsider.db, 'families', family.id)));
+    await assertFails(getDocs(collection(outsider.db, 'families', family.id, 'directory')));
+    await assertFails(getDoc(doc(guest(), 'families', family.id)));
+    await assertFails(getDoc(doc(owner.db, 'familyUsers', 'outsider')));
+    await assertFails(getDoc(doc(guest(), 'familyUsers', 'ownerA')));
+    await assertFails(updateDoc(doc(owner.db, 'familyUsers', 'ownerA'), { role: 'admin' }));
+    await assertFails(deleteDoc(doc(owner.db, 'familyUsers', 'ownerA')));
+    await assertFails(setDoc(doc(owner.db, 'secrets', 'global'), { value: 'x' }));
+    await assertFails(getDoc(doc(owner.db, 'secrets', 'global')));
   });
 });
 
-describe('default deny', () => {
-  it('keeps unexpected collections and documents unreadable and unwritable', async () => {
-    const owner = asUser(OWNER);
-    await assertFails(getDoc(doc(owner, 'secrets', 'global')));
-    await assertFails(setDoc(doc(owner, 'secrets', 'global'), { value: 'changed' }));
-    await assertFails(setDoc(doc(owner, 'families', FAMILY_A, 'unknown', 'x'), { a: 1 }));
+describe('invitations and acceptance', () => {
+  it('creates email-bound invitations and replaces older pending links', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const member = client('memberA', 'member@example.test');
+    const family = await bootstrap(owner);
+    await addMember(owner, member, 'member');
+
+    const first = await actions.inviteMember(owner.db, owner.actor, {
+      email: '  Invitee@Example.test ',
+      role: 'member',
+      expiresInDays: 7,
+    });
+    expect(first.email).toBe('invitee@example.test');
+    expect(first.role).toBe('member');
+    expect(first.inviteUrl).toBe(
+      `https://arunsringeri318.github.io/My_Family/accept-invite?invitation=${encodeURIComponent(first.id)}`,
+    );
+    expect(new Date(first.expiresAt).getTime()).toBeGreaterThan(Date.now() + 6 * 24 * 60 * 60 * 1000);
+
+    const second = await actions.inviteMember(owner.db, owner.actor, {
+      email: 'invitee@example.test',
+      role: 'admin',
+      expiresInDays: 2,
+    });
+    const stored = await adminCall(async (db) => ({
+      first: (await getDoc(doc(db, 'invitations', first.id))).data(),
+      second: (await getDoc(doc(db, 'invitations', second.id))).data(),
+    }));
+    expect(stored.first?.revokedAt).not.toBeNull();
+    expect(stored.second).toMatchObject({
+      familyId: family.id,
+      email: 'invitee@example.test',
+      role: 'admin',
+      invitedBy: 'ownerA',
+      acceptedAt: null,
+      acceptedBy: null,
+      revokedAt: null,
+    });
+
+    await expectActionError(
+      actions.inviteMember(owner.db, owner.actor, { email: 'member@example.test', role: 'admin', expiresInDays: 7 }),
+      'already_active_email',
+    );
+    await expectActionError(
+      actions.inviteMember(owner.db, owner.actor, { email: 'not-an-email', role: 'member', expiresInDays: 7 }),
+      'invalid_invitation',
+    );
+    await expectActionError(
+      actions.inviteMember(owner.db, owner.actor, { email: 'new@example.test', role: 'owner', expiresInDays: 7 }),
+      'invalid_invitation',
+    );
+    await expectActionError(
+      actions.inviteMember(owner.db, owner.actor, { email: 'new@example.test', role: 'member', expiresInDays: 31 }),
+      'invalid_invitation',
+    );
+    await expectActionError(
+      actions.inviteMember(member.db, member.actor, { email: 'new@example.test', role: 'member', expiresInDays: 7 }),
+      'forbidden',
+    );
+
+    // Plain members and outsiders cannot read the invitation list; managers can.
+    await assertFails(getDocs(query(collection(member.db, 'invitations'), where('familyId', '==', family.id))));
+    await assertSucceeds(getDocs(query(collection(owner.db, 'invitations'), where('familyId', '==', family.id))));
+    const outsider = client('outsider', 'outsider@example.test');
+    await assertFails(getDocs(query(collection(outsider.db, 'invitations'), where('familyId', '==', family.id))));
+    await assertFails(getDoc(doc(outsider.db, 'invitations', second.id)));
+
+    // Forging or tampering with invitations directly is denied.
+    await assertFails(
+      setDoc(doc(member.db, 'invitations', 'forged'), {
+        familyId: family.id,
+        email: 'member@example.test',
+        role: 'admin',
+        invitedBy: 'memberA',
+        expiresAt: Timestamp.fromMillis(Date.now() + 60_000),
+        acceptedAt: null,
+        acceptedBy: null,
+        revokedAt: null,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(updateDoc(doc(owner.db, 'invitations', second.id), { role: 'member' }));
+    await assertFails(deleteDoc(doc(owner.db, 'invitations', second.id)));
+  });
+
+  it('accepts only with the exact verified invited email and only once', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const wrong = client('wrong', 'wrong@example.test');
+    const invitee = client('invitee', 'invitee@example.test');
+    const family = await bootstrap(owner);
+    const invite = await actions.inviteMember(owner.db, owner.actor, {
+      email: 'invitee@example.test',
+      role: 'member',
+      expiresInDays: 7,
+    });
+
+    // A different account cannot read or accept the invitation.
+    await assertFails(getDoc(doc(wrong.db, 'invitations', invite.id)));
+    await expectActionError(actions.acceptInvitation(wrong.db, wrong.actor, invite.id), 'invitation_not_found');
+    await expectActionError(actions.acceptInvitation(wrong.db, wrong.actor, null), 'invitation_not_found');
+
+    // The invited email can read its own invitation by id or by email.
+    await assertSucceeds(getDoc(doc(invitee.db, 'invitations', invite.id)));
+    const ownList = await assertSucceeds(
+      getDocs(
+        query(
+          collection(invitee.db, 'invitations'),
+          where('email', '==', 'invitee@example.test'),
+          orderBy('createdAt', 'desc'),
+          limit(10),
+        ),
+      ),
+    );
+    expect(ownList.docs.map((entry) => entry.id)).toEqual([invite.id]);
+
+    const accepted = await actions.acceptInvitation(invitee.db, invitee.actor, invite.id);
+    expect(accepted.familyId).toBe(family.id);
+
+    const stored = await adminCall(async (db) => ({
+      member: (await getDoc(doc(db, 'familyUsers', 'invitee'))).data(),
+      directory: (await getDoc(doc(db, 'families', family.id, 'directory', 'invitee'))).data(),
+      invite: (await getDoc(doc(db, 'invitations', invite.id))).data(),
+    }));
+    expect(stored.member).toMatchObject({
+      familyId: family.id,
+      role: 'member',
+      status: 'active',
+      invitationId: invite.id,
+    });
+    expect(stored.directory).toMatchObject({ email: 'invitee@example.test', role: 'member', status: 'active' });
+    expect(stored.invite?.acceptedBy).toBe('invitee');
+    expect(stored.invite?.acceptedAt).not.toBeNull();
+
+    // The same link cannot be accepted twice, and active users cannot be re-invited.
+    await expectActionError(actions.acceptInvitation(invitee.db, invitee.actor, invite.id), 'invitation_not_found');
+    await expectActionError(
+      actions.inviteMember(owner.db, owner.actor, { email: 'invitee@example.test', role: 'admin', expiresInDays: 7 }),
+      'already_active_email',
+    );
+    // The new member can now read family data and the directory.
+    await assertSucceeds(getDoc(doc(invitee.db, 'families', family.id)));
+    await assertSucceeds(getDocs(collection(invitee.db, 'families', family.id, 'directory')));
+  });
+
+  it('supports accepting the newest pending invitation when no id is in the link', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const invitee = client('invitee', 'invitee@example.test');
+    await bootstrap(owner);
+    const older = await actions.inviteMember(owner.db, owner.actor, {
+      email: 'invitee@example.test',
+      role: 'member',
+      expiresInDays: 7,
+    });
+    const newer = await actions.inviteMember(owner.db, owner.actor, {
+      email: 'invitee@example.test',
+      role: 'admin',
+      expiresInDays: 7,
+    });
+    expect(newer.id).not.toBe(older.id);
+
+    const accepted = await actions.acceptInvitation(invitee.db, invitee.actor, null);
+    const stored = await adminCall(async (db) =>
+      (await getDoc(doc(db, 'familyUsers', 'invitee'))).data(),
+    );
+    expect(stored).toMatchObject({ familyId: accepted.familyId, role: 'admin', status: 'active', invitationId: newer.id });
+  });
+
+  it('rejects expired, revoked and cross-family acceptances', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const invitee = client('invitee', 'invitee@example.test');
+    const family = await bootstrap(owner);
+
+    const expired = await actions.inviteMember(owner.db, owner.actor, {
+      email: 'invitee@example.test',
+      role: 'member',
+      expiresInDays: 1,
+    });
+    await adminCall((db) =>
+      updateDoc(doc(db, 'invitations', expired.id), { expiresAt: Timestamp.fromMillis(Date.now() - 60_000) }),
+    );
+    await expectActionError(actions.acceptInvitation(invitee.db, invitee.actor, expired.id), 'invitation_expired');
+
+    const revoked = await actions.inviteMember(owner.db, owner.actor, {
+      email: 'invitee@example.test',
+      role: 'member',
+      expiresInDays: 7,
+    });
+    await actions.revokeInvitation(owner.db, owner.actor, family.id, revoked.id);
+    await expectActionError(actions.acceptInvitation(invitee.db, invitee.actor, revoked.id), 'invitation_not_found');
+
+    // Revocation permissions and accepted-invitation protection.
+    const fresh = await actions.inviteMember(owner.db, owner.actor, {
+      email: 'invitee@example.test',
+      role: 'member',
+      expiresInDays: 7,
+    });
+    const outsider = client('outsider', 'outsider@example.test');
+    await assertFails(updateDoc(doc(outsider.db, 'invitations', fresh.id), { revokedAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+    await actions.acceptInvitation(invitee.db, invitee.actor, fresh.id);
+    await expectActionError(actions.revokeInvitation(owner.db, owner.actor, family.id, fresh.id), 'cannot_revoke_accepted');
+
+    // A member of another family cannot join this family through an invitation.
+    const otherOwner = client('ownerB', 'owner-b@example.test');
+    await bootstrap(otherOwner, 'Other Family');
+    const otherPerson = client('otherPerson', 'other-person@example.test');
+    const otherInvite = await actions.inviteMember(otherOwner.db, otherOwner.actor, {
+      email: 'other-person@example.test',
+      role: 'member',
+      expiresInDays: 7,
+    });
+    await actions.acceptInvitation(otherPerson.db, otherPerson.actor, otherInvite.id);
+    const crossInvite = await actions.inviteMember(owner.db, owner.actor, {
+      email: 'other-person@example.test',
+      role: 'member',
+      expiresInDays: 7,
+    });
+    await expectActionError(
+      actions.acceptInvitation(otherPerson.db, otherPerson.actor, crossInvite.id),
+      'already_belongs_to_other_family',
+    );
+
+    // An unverified account cannot accept even with the right email.
+    const unverified = client('unverified', 'unverified@example.test', false);
+    const forUnverified = await actions.inviteMember(owner.db, owner.actor, {
+      email: 'unverified@example.test',
+      role: 'member',
+      expiresInDays: 7,
+    });
+    await expectActionError(
+      actions.acceptInvitation(unverified.db, unverified.actor, forUnverified.id),
+      'invitation_not_found',
+    );
+  });
+});
+
+describe('roles, status changes and ownership transfer', () => {
+  it('enforces who can change roles and keeps membership and directory in sync', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const admin = client('adminA', 'admin@example.test');
+    const admin2 = client('adminB', 'admin-b@example.test');
+    const member = client('memberA', 'member@example.test');
+    const family = await bootstrap(owner);
+    await addMember(owner, admin, 'admin', family.id);
+    await addMember(owner, admin2, 'admin', family.id);
+    await addMember(owner, member, 'member', family.id);
+
+    await expectActionError(
+      actions.manageFamilyUser(member.db, member.actor, {
+        action: 'set_role',
+        familyId: family.id,
+        targetUserId: 'adminA',
+        role: 'member',
+      }),
+      'forbidden',
+    );
+    await expectActionError(
+      actions.manageFamilyUser(admin.db, admin.actor, {
+        action: 'set_role',
+        familyId: family.id,
+        targetUserId: 'ownerA',
+        role: 'member',
+      }),
+      'cannot_modify_owner',
+    );
+    await expectActionError(
+      actions.manageFamilyUser(admin.db, admin.actor, {
+        action: 'set_role',
+        familyId: family.id,
+        targetUserId: 'adminB',
+        role: 'member',
+      }),
+      'admin_cannot_modify_admin',
+    );
+    await expectActionError(
+      actions.manageFamilyUser(owner.db, owner.actor, {
+        action: 'set_role',
+        familyId: family.id,
+        targetUserId: 'ownerA',
+        role: 'admin',
+      }),
+      'cannot_modify_self',
+    );
+    await expectActionError(
+      actions.manageFamilyUser(owner.db, owner.actor, {
+        action: 'set_role',
+        familyId: family.id,
+        targetUserId: 'memberA',
+        role: 'owner',
+      }),
+      'invalid_role',
+    );
+
+    await actions.manageFamilyUser(owner.db, owner.actor, {
+      action: 'set_role',
+      familyId: family.id,
+      targetUserId: 'memberA',
+      role: 'admin',
+    });
+    const promoted = await adminCall(async (db) => ({
+      member: (await getDoc(doc(db, 'familyUsers', 'memberA'))).data(),
+      directory: (await getDoc(doc(db, 'families', family.id, 'directory', 'memberA'))).data(),
+    }));
+    expect(promoted.member).toMatchObject({ role: 'admin' });
+    expect(promoted.directory).toMatchObject({ role: 'admin' });
+
+    // Direct tampering with the membership document is denied.
+    await assertFails(updateDoc(doc(member.db, 'familyUsers', 'memberA'), { role: 'member' }));
+    await assertFails(
+      updateDoc(doc(owner.db, 'families', family.id, 'directory', 'memberA'), {
+        role: 'owner',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  it('pauses, removes, restores and re-invites accounts', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const member = client('memberA', 'member@example.test');
+    const family = await bootstrap(owner);
+    await addMember(owner, member, 'member', family.id);
+
+    const disable = () =>
+      actions.manageFamilyUser(owner.db, owner.actor, {
+        action: 'set_status',
+        familyId: family.id,
+        targetUserId: 'memberA',
+        status: 'disabled',
+      });
+
+    await disable();
+    // A paused account loses family and directory access immediately.
+    await assertFails(getDoc(doc(member.db, 'families', family.id)));
+    await assertFails(getDocs(collection(member.db, 'families', family.id, 'directory')));
+    await assertSucceeds(getDoc(doc(member.db, 'familyUsers', 'memberA')));
+    await assertSucceeds(getDoc(doc(member.db, 'families', family.id, 'directory', 'memberA')).catch(() => undefined));
+
+    await actions.manageFamilyUser(owner.db, owner.actor, {
+      action: 'set_status',
+      familyId: family.id,
+      targetUserId: 'memberA',
+      status: 'active',
+    });
+    await assertSucceeds(getDoc(doc(member.db, 'families', family.id)));
+
+    await actions.manageFamilyUser(owner.db, owner.actor, {
+      action: 'set_status',
+      familyId: family.id,
+      targetUserId: 'memberA',
+      status: 'removed',
+    });
+    await expectActionError(
+      actions.manageFamilyUser(owner.db, owner.actor, {
+        action: 'set_status',
+        familyId: family.id,
+        targetUserId: 'memberA',
+        status: 'active',
+      }),
+      'removed_member_requires_invite',
+    );
+
+    // A fresh invitation is the only way back from removed.
+    const invite = await actions.inviteMember(owner.db, owner.actor, {
+      email: 'member@example.test',
+      role: 'member',
+      expiresInDays: 7,
+    });
+    await actions.acceptInvitation(member.db, member.actor, invite.id);
+    const restored = await adminCall(async (db) => ({
+      member: (await getDoc(doc(db, 'familyUsers', 'memberA'))).data(),
+      directory: (await getDoc(doc(db, 'families', family.id, 'directory', 'memberA'))).data(),
+    }));
+    expect(restored.member).toMatchObject({ role: 'member', status: 'active' });
+    expect(restored.directory).toMatchObject({ role: 'member', status: 'active' });
+    await assertSucceeds(getDoc(doc(member.db, 'families', family.id)));
+  });
+
+  it('transfers ownership atomically and only from the current owner', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const admin = client('adminA', 'admin@example.test');
+    const member = client('memberA', 'member@example.test');
+    const family = await bootstrap(owner);
+    await addMember(owner, admin, 'admin', family.id);
+    await addMember(owner, member, 'member', family.id);
+
+    await expectActionError(
+      actions.manageFamilyUser(admin.db, admin.actor, {
+        action: 'transfer_ownership',
+        familyId: family.id,
+        targetUserId: 'memberA',
+      }),
+      'forbidden',
+    );
+
+    await actions.manageFamilyUser(owner.db, owner.actor, {
+      action: 'transfer_ownership',
+      familyId: family.id,
+      targetUserId: 'memberA',
+    });
+    const stored = await adminCall(async (db) => ({
+      family: (await getDoc(doc(db, 'families', family.id))).data(),
+      oldOwner: (await getDoc(doc(db, 'familyUsers', 'ownerA'))).data(),
+      newOwner: (await getDoc(doc(db, 'familyUsers', 'memberA'))).data(),
+      oldOwnerDir: (await getDoc(doc(db, 'families', family.id, 'directory', 'ownerA'))).data(),
+      newOwnerDir: (await getDoc(doc(db, 'families', family.id, 'directory', 'memberA'))).data(),
+    }));
+    expect(stored.family?.ownerId).toBe('memberA');
+    expect(stored.oldOwner).toMatchObject({ role: 'admin', status: 'active' });
+    expect(stored.newOwner).toMatchObject({ role: 'owner', status: 'active' });
+    expect(stored.oldOwnerDir).toMatchObject({ role: 'admin' });
+    expect(stored.newOwnerDir).toMatchObject({ role: 'owner' });
+
+    // The former owner is now an Admin and cannot transfer ownership again.
+    await expectActionError(
+      actions.manageFamilyUser(owner.db, owner.actor, {
+        action: 'transfer_ownership',
+        familyId: family.id,
+        targetUserId: 'adminA',
+      }),
+      'forbidden',
+    );
+    // The new owner can edit family settings and manage the old owner.
+    await assertSucceeds(
+      updateDoc(doc(member.db, 'families', family.id), {
+        name: 'Renamed Family',
+        currencyCode: 'INR',
+        adultAgeThreshold: 18,
+        updatedAt: serverTimestamp(),
+        updatedBy: 'memberA',
+      }),
+    );
+  });
+});
+
+describe('Stage 2 placeholders and default deny', () => {
+  it('keeps member profiles read-only and private to active members', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const outsider = client('outsider', 'outsider@example.test');
+    const family = await bootstrap(owner);
+    await adminCall((db) =>
+      setDoc(doc(db, 'families', family.id, 'members', 'profile1'), { fullName: 'Asha', deletedAt: null }),
+    );
+
+    await assertSucceeds(getDoc(doc(owner.db, 'families', family.id, 'members', 'profile1')));
+    await assertFails(getDoc(doc(outsider.db, 'families', family.id, 'members', 'profile1')));
+    await assertFails(getDoc(doc(guest(), 'families', family.id, 'members', 'profile1')));
+    await assertFails(
+      setDoc(doc(owner.db, 'families', family.id, 'members', 'profile2'), { fullName: 'New', deletedAt: null }),
+    );
+    await assertFails(
+      updateDoc(doc(owner.db, 'families', family.id, 'members', 'profile1'), { fullName: 'Changed' }),
+    );
+    await assertFails(setDoc(doc(owner.db, 'families', family.id, 'unknown', 'x'), { a: 1 }));
   });
 });

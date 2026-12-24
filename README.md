@@ -8,10 +8,10 @@ This repository contains **Stage 1** only:
 - Owner family bootstrap (one family per account)
 - Email-bound, single-use invitations and acceptance
 - Owner / Admin / Member roles, pausing, restoring, removing, re-inviting and ownership transfer
-- Firestore and Storage security rules, real dashboard and access-management screens
-- Unit tests, Firestore rules tests and emulator-backed integration tests
+- Firestore security rules that enforce every privileged change, plus real dashboard and access-management screens
+- Unit tests, Firestore rules tests and emulator-backed Auth + Firestore integration tests
 
-Stage 2 (family member profiles, records, money, documents and so on) has **not** started. The `families/{familyId}/members` collection and the private Storage path are reserved and read-only in the rules, ready for that stage.
+Stage 2 (family member profiles, records, money, documents and so on) has **not** started. The `families/{familyId}/members` collection is reserved and read-only in the rules, ready for that stage.
 
 ---
 
@@ -23,37 +23,56 @@ Stage 2 (family member profiles, records, money, documents and so on) has **not*
 | Web app hosting | **GitHub Pages** — `https://arunsringeri318.github.io/My_Family/` (deployed by GitHub Actions) |
 | Sign-in and account emails | Firebase Authentication (Email/Password) |
 | Database and security rules | Cloud Firestore |
-| File storage and security rules | Cloud Storage for Firebase |
-| Privileged operations | Callable Cloud Functions (`asia-south1`) using the Admin SDK |
+| Privileged operations | Browser-side Firestore transactions validated by `firestore.rules` |
 | Backend Firebase project | `myfamilysingeri` |
 
-The backend stays on Firebase (Authentication, Firestore, Storage, Cloud Functions). Hosting is on GitHub Pages, deployed by GitHub Actions, in the same spirit as FinTrack. **Firebase Hosting is not used.**
+Stage 1 runs entirely on the **Firebase Spark (free) plan**: no Cloud Functions and no Cloud Storage deployment. Firebase Hosting is not used either. Firestore rules are the authority for every privileged write; the app never stores or needs a service-account key to run.
 
 ### Data model
 
 | Path | Who writes it | Who can read it from the browser |
 | --- | --- | --- |
-| `familyUsers/{uid}` | Cloud Functions (Admin SDK) | Only that signed-in user |
-| `families/{familyId}` | Functions create it; active Owners/Admins may update **only** `name`, `currencyCode`, `adultAgeThreshold`, `updatedAt`, `updatedBy` | Active members of that family |
-| `families/{familyId}/directory/{uid}` | Cloud Functions only | Active members of that family |
-| `families/{familyId}/members/{memberId}` | Functions only (reserved for Stage 2) | Active members of that family |
-| `invitations/{invitationId}` | Cloud Functions only | Active Owners/Admins of that family |
+| `familyUsers/{uid}` | The user on bootstrap / invitation acceptance; active Owners/Admins for role and status changes; the Owner during ownership transfer | The user themselves, and active Owners/Admins of the same family (single-document reads; never listed) |
+| `families/{familyId}` | Created on bootstrap; active Owners/Admins may update **only** `name`, `currencyCode`, `adultAgeThreshold`, `updatedAt`, `updatedBy`; ownership transfer updates `ownerId` | Active members of that family |
+| `families/{familyId}/directory/{uid}` | The user on bootstrap / acceptance; active Owners/Admins for role and status changes; the Owner during ownership transfer | Active members of that family |
+| `families/{familyId}/members/{memberId}` | Nobody in Stage 1 (reserved for Stage 2) | Active members of that family |
+| `invitations/{invitationId}` | Active Owners/Admins create and revoke; the invited user accepts | The exact invited verified email, or active Owners/Admins of that family |
 
-Every other document is denied by default. The browser never creates families, memberships, directory entries or invitations directly.
+Every other document is denied by default.
 
-### Callable Functions
+### Client-side family actions
 
-All callables require a signed-in account with a **verified** email and live in `asia-south1`:
+The operations that would traditionally live in Cloud Functions are implemented in `src/lib/family-actions.ts` using the Firestore web SDK's `runTransaction`:
 
-| Callable | Purpose |
+| Action | Purpose |
 | --- | --- |
-| `bootstrapFamily` | Creates the caller's family and makes them its active Owner |
-| `inviteMember` | Creates an email-bound single-use invitation and returns a shareable `inviteUrl` |
-| `acceptInvitation` | Accepts an invitation for the caller's verified email (`invitationId` optional) |
+| `bootstrapFamily` | Creates the caller's family, Owner membership and directory entry in one atomic commit |
+| `inviteMember` | Creates an email-bound single-use invitation and returns a shareable `inviteUrl`; older pending links for the same email in that family are revoked |
+| `acceptInvitation` | Accepts an invitation for the caller's verified email (`invitationId` optional; otherwise the newest pending invitation for that email) |
 | `manageFamilyUser` | `set_role`, `set_status` (`active` / `disabled` / `removed`) and `transfer_ownership` |
 | `revokeInvitation` | Cancels a pending invitation so its link stops working |
 
-Errors carry a stable `details.code` (for example `invitation_expired`). The browser maps that code to safe wording and never displays raw server messages.
+Errors carry a stable code (for example `invitation_expired`) that the UI maps to safe wording and never displays raw server messages.
+
+#### How the rules enforce each action
+
+`firestore.rules` is the security boundary, not the browser code:
+
+- **Verified account required**: every write requires `request.auth.token.email_verified == true`.
+- **One login, one family**: a membership can only be created for the caller's own user ID, either as the Owner of a brand-new family in the same commit or by accepting a valid invitation.
+- **Bootstrap is atomic**: `families/{id}`, `familyUsers/{uid}` and `families/{id}/directory/{uid}` must all exist after the commit with matching Owner fields, audit fields and timestamps (`getAfter()`).
+- **Invitations are email-bound, single-use and expiring**: creation requires an active manager of that family, a lowercase email, a 1–30 day expiry range and audit fields. Acceptance requires the caller's verified email to equal the invitation email, the invitation to be pending and unexpired, and updates `acceptedAt`/`acceptedBy` in the same commit that creates or reactivates the membership. Accepting twice is rejected.
+- **Role and status changes stay in sync**: only active Owners/Admins may change another non-Owner account; Admins cannot change other Admins; the Owner cannot be changed except through ownership transfer; membership and directory entries must agree after the commit. A removed member cannot be restored directly — a fresh invitation is required.
+- **Ownership transfer is atomic**: the family's `ownerId`, the new Owner's membership/directory, and the old Owner's Admin membership/directory all change in one commit, and only the current Owner may perform it.
+- **Invitations cannot be tampered with**: only pending invitations can be revoked by managers, and only the invitee can mark one accepted.
+
+Firestore rules are not a substitute for backups or server-side secrets, but for this Stage 1 scope they close the same authorization gaps the old callables covered. The client performs the same checks first only to show friendly messages and to avoid pointless writes.
+
+### Spark plan notes
+
+- Firestore free-tier quotas (per day, per project): 50,000 document reads, 20,000 writes and 20,000 deletes, plus 1 GiB stored. A small family using My Family stays far below these; a permission-denied transaction does not consume a successful write.
+- Email/Password sign-in and Auth's own verification/reset emails are free on Spark. There is no email provider for invitations, so links are copied and shared manually (see below).
+- Cloud Storage uploads and Cloud Functions are **not** used in Stage 1. Stage 2 document uploads will need the Blaze plan or another storage choice.
 
 ### Invitations: link sharing, no email provider
 
@@ -65,7 +84,7 @@ https://arunsringeri318.github.io/My_Family/accept-invite?invitation=<invitation
 
 Copy it and send it to the person yourself (WhatsApp, SMS or your own email). The link only works for an account signed in with the **exact invited email address** after that address has been verified. Inviting the same email again cancels the previous pending link; pausing or removing someone also cancels their pending invitations.
 
-The base URL for links defaults to `https://arunsringeri318.github.io/My_Family` and can be overridden with the `APP_BASE_URL` environment variable for the Functions runtime. Inside the Firebase emulator it automatically points at the local dev server (`http://localhost:5173/My_Family`).
+Links are built from the current app origin and the Vite base path: GitHub Pages in production, `http://localhost:5173/My_Family` in local development. `DEFAULT_APP_BASE_URL` in `src/shared/config.ts` is the fallback used by tests.
 
 ### Account emails and `/auth/action`
 
@@ -89,23 +108,36 @@ Only the domains in **Authentication → Settings → Authorized domains** can b
 
 - The app is a single-page app served from the `/My_Family/` project-site base path. `vite.config.ts` sets `base: '/My_Family/'`, and `BrowserRouter` uses the same base.
 - `pnpm build` also writes `dist/404.html` (a copy of `index.html`) and `dist/.nojekyll`, so deep links such as `/My_Family/accept-invite?...` and `/My_Family/auth/action?...` load correctly on GitHub Pages.
-- If you later attach a custom domain or rename the repository, update `APP_BASE` in `vite.config.ts` and `DEFAULT_APP_BASE_URL` in `functions/src/shared/config.ts`.
+- If you later attach a custom domain or rename the repository, update `APP_BASE` in `vite.config.ts` and `DEFAULT_APP_BASE_URL` in `src/shared/config.ts`.
 
 ---
 
 ## Owner-side Firebase and GitHub setup (one time)
 
-The repository and CI are ready, but nobody can sign in against the live project until these steps are done. There are no Firebase credentials in this repository and nothing was deployed by the migration itself.
+The repository and CI are ready, but nobody can sign in against the live project until these steps are done. No Firebase credentials are stored in this repository.
 
-1. **Open the project**: <https://console.firebase.google.com/project/myfamilysingeri>. Upgrade to the **Blaze** plan — Cloud Functions cannot be deployed on Spark.
-2. **Add a Web app** under Project settings → General → Your apps. Copy the six config values (`apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`, `appId`).
-3. **Authentication**: Get started → Sign-in method → enable **Email/Password** (disable “Email link / passwordless”). Under Settings → Authorized domains add `arunsringeri318.github.io` and make sure `localhost` and `myfamilysingeri.firebaseapp.com` are present.
-4. **Firestore Database**: create a database in production mode, ideally in `asia-south1` to sit near the Functions. Do not hand-create collections; the Functions create them.
-5. **Storage**: get started and create the default bucket. The browser only gets access through `storage.rules`.
-6. **Email templates**: the default Firebase verification and password-reset emails work with `handleCodeInApp: true`; you may customize their wording under Authentication → Templates. No template change is required for the links to return to `/auth/action`.
-7. **API key restrictions** (recommended): in Google Cloud Console → APIs & Services → Credentials → the browser key, restrict it to `arunsringeri318.github.io` and `localhost:5173` for local development. Because the key is a public identifier it is safe to expose in the built site, but it should not be usable from arbitrary sites.
-8. **Enable GitHub Pages via Actions**: GitHub → Settings → Pages → Build and deployment → Source: **GitHub Actions**. The deploy workflow publishes the built app to `https://arunsringeri318.github.io/My_Family/`.
-9. **Add GitHub Actions variables and secret** (details below), then push to `main`.
+1. **Open the project**: <https://console.firebase.google.com/project/myfamilysingeri>. Stay on the **Spark** plan — no upgrade is needed for Stage 1.
+2. **Add a Web app** under Project settings → General → Your apps. Copy the six config values (`apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`, `appId`). `storageBucket` is part of the standard web config even though Stage 1 does not use Storage; no bucket needs to be created.
+3. **Authentication**: Get started → Sign-in method → enable **Email/Password**. Under Settings → Authorized domains add `arunsringeri318.github.io` and make sure `localhost` and `myfamilysingeri.firebaseapp.com` are present.
+4. **Firestore Database**: create a database in production mode (for example in `asia-south1`). Do not hand-create collections; the app creates them through the validated transactions.
+5. **Email templates**: the default Firebase verification and password-reset emails work with `handleCodeInApp: true`; you may customize their wording under Authentication → Templates. No template change is required for the links to return to `/auth/action`.
+6. **API key restrictions** (recommended): in Google Cloud Console → APIs & Services → Credentials → the browser key, restrict it to `arunsringeri318.github.io` and `localhost:5173`. The key is a public identifier, but it should not be usable from arbitrary sites.
+7. **GitHub Pages via Actions**: GitHub → Settings → Pages → Build and deployment → Source: **GitHub Actions**. The deploy workflow publishes the built app to `https://arunsringeri318.github.io/My_Family/`.
+8. **Add GitHub Actions variables and secret** (details below), then push to `main` or re-run the Deploy workflow so the live site picks up the Firebase config.
+
+### Deploying Firestore rules and indexes
+
+The app itself needs no service account. Only the automated rules/indexes deployment (`firebase` job in `deploy.yml`) needs a GitHub secret named `FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI` containing a service-account JSON key for a Google Cloud service account with permission to deploy Firestore rules and indexes (roles **Firebase Admin** and **Firebase Rules Admin**, or an equivalent least-privilege set). Never put that JSON in a `VITE_` variable, `.env`, or any file in the repository.
+
+You can also deploy rules and indexes manually from a machine logged in with `firebase login`:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm dlx firebase-tools@16.0.1 deploy --project myfamilysingeri \
+  --only firestore:rules,firestore:indexes
+```
+
+`.firebaserc` already pins the default project to `myfamilysingeri`. `firestore.indexes.json` contains the two composite indexes used for listing a family's invitations and looking up an invitee's pending invitations by email.
 
 ---
 
@@ -134,7 +166,7 @@ VITE_FIREBASE_MESSAGING_SENDER_ID=...
 VITE_FIREBASE_APP_ID=...
 ```
 
-The app refuses to start while any value is still a placeholder, or if a value looks like a private key or service-account JSON. **Never** put a service-account key or private key in a `VITE_` variable; those belong only in GitHub Actions secrets.
+The app refuses to start while any value is still a placeholder, or if a value looks like a private key or service-account JSON. **Never** put a service-account key or private key in a `VITE_` variable.
 
 ```bash
 pnpm dev
@@ -144,7 +176,7 @@ Open the printed Local URL including the base path: `http://localhost:5173/My_Fa
 
 ### Option B — local Firebase emulators (no cloud project needed)
 
-Start the Auth, Firestore, Functions and Storage emulators in one terminal:
+Start the Auth and Firestore emulators in one terminal:
 
 ```bash
 pnpm emulators
@@ -162,27 +194,25 @@ VITE_FIREBASE_APP_ID=1:1234567890:web:demo
 VITE_USE_FIREBASE_EMULATORS=true
 ```
 
-`VITE_USE_FIREBASE_EMULATORS` only takes effect in dev builds and is ignored in production builds. Emulator ports are configured in `firebase.json` (Auth `9098`, Firestore `8181`, Functions `5002`, Storage `9198`).
+`VITE_USE_FIREBASE_EMULATORS` only takes effect in dev builds and is ignored in production builds. Emulator ports are configured in `firebase.json` (Auth `9098`, Firestore `8181`). There are no Functions or Storage emulators.
 
 Emails “sent” by the Auth emulator are logged to the emulator terminal; you can open the printed action link in the browser to test verification and password reset.
-
-> The emulators load Functions from `functions/lib`, so rebuild them (`pnpm --filter @my-family/functions build`) after changing anything under `functions/src`.
 
 ---
 
 ## Tests and checks
 
 ```bash
-pnpm typecheck           # web app + Cloud Functions TypeScript
-pnpm lint                # ESLint for the whole workspace
-pnpm test                # unit tests (frontend + pure Functions domain rules)
-pnpm test:rules          # Firestore security-rules tests (starts the Firestore emulator)
-pnpm test:integration    # callable Functions + security-rules flow against Auth/Firestore/Functions emulators
+pnpm typecheck           # TypeScript for the web app and shared domain code
+pnpm lint                # ESLint
+pnpm test                # unit tests (UI, validation, pure access rules)
+pnpm test:rules          # Firestore security-rules + client-action tests (starts the Firestore emulator)
+pnpm test:integration    # Auth + Firestore emulator flow tests (real accounts, tokens and rules)
 pnpm build               # production web build (including GitHub Pages 404.html fallback)
 pnpm check               # all of the above
 ```
 
-Emulator-backed tests use the `demo-my-family` project id, so they never touch the real Firebase project and need no credentials. `tests/rules` proves the rules allow only the intended reads/writes; `tests/integration` drives the real callables end to end (bootstrap, invitation binding, role changes, pausing, removing, re-inviting, ownership transfer and revocation) and verifies that Firestore rules react to access changes.
+Emulator-backed tests use the `demo-my-family` project id, so they never touch the real Firebase project and need no credentials. `tests/rules` loads `firestore.rules` into the Firestore emulator and drives both raw Firestore calls and the same `family-actions` functions the UI uses; `tests/integration` creates real Auth emulator accounts, verifies emails through recorded action codes, and runs bootstrap, invitation binding, role changes, pausing, removing, re-inviting, ownership transfer and revocation end to end.
 
 ---
 
@@ -190,10 +220,10 @@ Emulator-backed tests use the `demo-my-family` project id, so they never touch t
 
 Two workflows live in `.github/workflows`:
 
-- **`ci.yml`** runs on every push and pull request: frozen install, typecheck, lint, unit tests, Functions build, rules tests, integration tests and web build.
+- **`ci.yml`** runs on every push and pull request: frozen install, typecheck, lint, unit tests, rules tests, integration tests and web build.
 - **`deploy.yml`** runs on push to `main` (and manually), with two independent jobs:
   - **pages** — verifies the app, builds it with the repository variables below, and deploys `dist` to GitHub Pages at `https://arunsringeri318.github.io/My_Family/`.
-  - **firebase** — authenticates with the service-account secret and deploys only **Firestore rules and indexes, Storage rules and Cloud Functions** to `myfamilysingeri`. It does not deploy Hosting.
+  - **firebase** — authenticates with the service-account secret and deploys only **Firestore rules and indexes** to `myfamilysingeri`. It does not deploy Hosting, Functions or Storage.
 
 Repository configuration (GitHub → Settings → Secrets and variables → Actions):
 
@@ -208,34 +238,24 @@ Repository configuration (GitHub → Settings → Secrets and variables → Acti
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | Sender ID from the web app config |
 | `VITE_FIREBASE_APP_ID` | App ID from the web app config |
 
-**Secret:**
+**Secret** (only for the rules & indexes deploy job; optional if you deploy rules manually):
 
 | Secret | Value |
 | --- | --- |
-| `FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI` | JSON key of a Google Cloud service account allowed to deploy Firebase resources |
-
-To create the deploy account: Google Cloud Console → IAM & Admin → Service accounts → create one for this project, then grant it the roles `firebase deploy` needs for these targets — Firebase Admin, Firebase Rules Admin, Cloud Functions Admin, Service Account User, Cloud Build Editor, Artifact Registry Admin/Writer and Storage Admin (or an equivalent least-privilege set). Create a JSON key, paste the whole JSON into the GitHub secret, and do not store it anywhere in the repository. Enable the Cloud Functions, Cloud Build, Artifact Registry and Cloud Storage APIs if the first deploy asks for them.
-
-`.firebaserc` already pins the default project to `myfamilysingeri`. To deploy the backend manually from a machine that is logged in with `firebase login` and has JDK 22+:
-
-```bash
-pnpm install --frozen-lockfile
-pnpm --filter @my-family/functions build
-pnpm dlx firebase-tools@16.0.1 deploy --project myfamilysingeri \
-  --only firestore:rules,firestore:indexes,storage,functions
-```
+| `FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI` | JSON key of a Google Cloud service account allowed to deploy Firestore rules and indexes |
 
 ---
 
 ## Security notes
 
-- All privileged writes go through Cloud Functions using the Admin SDK. Browser clients only call the callables or read documents the rules allow.
-- Firestore and Storage rules check the caller's own `familyUsers/{uid}` membership, so pausing or removing someone takes effect immediately on reads as well as callables.
-- Callables verify the Firebase ID token **and** that the email is verified; invitation acceptance is bound to the exact verified email.
+- There is no privileged server code in Stage 1. Every write is a browser transaction checked by `firestore.rules`, including cross-document checks with `getAfter()` that keep family, membership, directory and invitation documents consistent.
+- Rules check the caller's own `familyUsers/{uid}` membership, so pausing or removing someone takes effect immediately on reads and writes.
+- Every write requires a verified Firebase email; invitation acceptance is bound to the exact verified email address and each link can be accepted only once before it expires.
+- Active Owners/Admins can read membership documents of people in their own family so they can manage roles; listing `familyUsers` is never allowed.
 - Invitation and family IDs are validated as document IDs; family settings are validated in both the rules and the UI.
-- `.env` and service-account keys are git-ignored. `.env.example` contains placeholders only.
+- `.env` and service-account keys are git-ignored. `.env.example` contains placeholders only. Service-account keys belong only in the GitHub Actions secret for the rules deploy job.
 - This is a private family app, not a public social network; invitation links should still be shared only with the intended person, since anyone holding a link can open the page (but only the invited email can accept).
 
 ## Not in Stage 1
 
-Family member profiles, records, money tracking, documents and any Storage upload/download UI are intentionally out of scope. The `members` collection and Storage path are reserved and covered by read-only rules so Stage 2 can build on them.
+Family member profiles, records, money tracking, documents and any upload/download UI are intentionally out of scope. The `members` collection is reserved and covered by read-only rules so Stage 2 can build on it; file uploads are not implemented and will need a storage plan (Cloud Storage requires the Blaze plan) when Stage 2 begins.

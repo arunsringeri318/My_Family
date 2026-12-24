@@ -8,8 +8,8 @@ import { useAuth } from './auth-context';
 
 /**
  * Shown to signed-in users whose email address is not verified yet. Firestore
- * and Cloud Functions treat unverified accounts as untrusted, so this panel
- * offers a real resend action and a way to re-check after opening the link.
+ * security rules treat unverified accounts as untrusted, so this panel offers
+ * a real resend action and a way to re-check after opening the link.
  */
 export function EmailVerificationNotice({ next = '/' }: { next?: string }) {
   const { user, refreshUser } = useAuth();

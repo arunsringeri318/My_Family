@@ -1,18 +1,18 @@
 rules_version = '2';
 
-// My Family — Cloud Firestore security rules (Stage 1)
+// My Family — Cloud Firestore security rules (Stage 1, Spark/free-plan friendly)
 //
 // Layout
 //   familyUsers/{userId}                         one login -> one family membership (owner/admin/member)
-//   families/{familyId}                          family settings; managers may edit a few validated fields
-//   families/{familyId}/directory/{userId}       display directory used by the access screen (server-written)
+//   families/{familyId}                          family settings and current ownerId
+//   families/{familyId}/directory/{userId}       display directory used by the access screen
 //   families/{familyId}/members/{memberId}       reserved for Stage 2 profiles (read-only for active members)
-//   invitations/{invitationId}                   invitations (server-written, readable by family managers)
+//   invitations/{invitationId}                   email-bound single-use invitations
 //
-// Every privileged write (bootstrap, invitations, accepting, role/status changes,
-// ownership transfer) runs in Cloud Functions with the Admin SDK, which bypasses
-// these rules. The browser can only read its own membership, read its family's
-// data and update family settings as an active owner/admin.
+// The app has no Cloud Functions, so these rules are the authority for every
+// privileged write (bootstrap, invitations, acceptance, role/status changes,
+// ownership transfer and revocation). The browser actions run transactions and
+// these rules validate each write and its cross-document effects.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -21,40 +21,278 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid != null;
     }
 
-    function userPath() {
-      return /databases/$(database)/documents/familyUsers/$(request.auth.uid);
+    function verified() {
+      return signedIn() && request.auth.token.email_verified == true;
     }
 
-    function membership() {
-      return get(userPath()).data;
+    function authEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/familyUsers/$(uid);
+    }
+
+    function familyPath(familyId) {
+      return /databases/$(database)/documents/families/$(familyId);
+    }
+
+    function directoryPath(familyId, uid) {
+      return /databases/$(database)/documents/families/$(familyId)/directory/$(uid);
+    }
+
+    function invitationPath(invitationId) {
+      return /databases/$(database)/documents/invitations/$(invitationId);
+    }
+
+    function membership(uid) {
+      return get(userPath(uid)).data;
+    }
+
+    function membershipAfter(uid) {
+      return getAfter(userPath(uid)).data;
+    }
+
+    function actorMembership() {
+      return get(userPath(request.auth.uid)).data;
+    }
+
+    function familyAfter(familyId) {
+      return getAfter(familyPath(familyId)).data;
     }
 
     function isActiveMember(familyId) {
       return signedIn()
-        && exists(userPath())
-        && membership().familyId == familyId
-        && membership().status == 'active';
+        && exists(userPath(request.auth.uid))
+        && membership(request.auth.uid).familyId == familyId
+        && membership(request.auth.uid).status == 'active';
     }
 
     function isManager(familyId) {
-      return isActiveMember(familyId) && membership().role in ['owner', 'admin'];
+      return isActiveMember(familyId) && membership(request.auth.uid).role in ['owner', 'admin'];
     }
 
-    // A login belongs to at most one family; only Cloud Functions write this.
+    function isOwner(familyId) {
+      return isActiveMember(familyId) && membership(request.auth.uid).role == 'owner';
+    }
+
+    function liveFamily(familyId) {
+      return exists(familyPath(familyId)) && get(familyPath(familyId)).data.deletedAt == null;
+    }
+
+    function liveFamilyAfter(familyId) {
+      return existsAfter(familyPath(familyId)) && familyAfter(familyId).deletedAt == null;
+    }
+
+    function hasKeys(data, keys) {
+      return data.keys().hasAll(keys) && data.keys().hasOnly(keys);
+    }
+
+    function validEmail(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 254
+        && email.matches('^[^@]+@[^@]+[.][^@]+$');
+    }
+
+    // The invitation must have been accepted by this exact user in this same
+    // commit, for this family and role, before it has expired.
+    function validAcceptedInvitation(invitationId, familyId, role, uid, email, invitedBy) {
+      return invitationId is string
+        && invitationId.size() > 0
+        && existsAfter(invitationPath(invitationId))
+        && getAfter(invitationPath(invitationId)).data.familyId == familyId
+        && getAfter(invitationPath(invitationId)).data.role == role
+        && getAfter(invitationPath(invitationId)).data.email == email
+        && getAfter(invitationPath(invitationId)).data.acceptedBy == uid
+        && getAfter(invitationPath(invitationId)).data.invitedBy == invitedBy
+        && getAfter(invitationPath(invitationId)).data.acceptedAt == request.time
+        && getAfter(invitationPath(invitationId)).data.revokedAt == null
+        && getAfter(invitationPath(invitationId)).data.expiresAt > request.time;
+    }
+
+    // The directory entry and membership document must describe the same
+    // person, family, role, status and timestamps after the commit.
+    function directoryMatchesAfter(familyId, userId) {
+      return existsAfter(userPath(userId))
+        && existsAfter(directoryPath(familyId, userId))
+        && membershipAfter(userId).familyId == familyId
+        && getAfter(directoryPath(familyId, userId)).data.role == membershipAfter(userId).role
+        && getAfter(directoryPath(familyId, userId)).data.status == membershipAfter(userId).status
+        && getAfter(directoryPath(familyId, userId)).data.joinedAt == membershipAfter(userId).joinedAt
+        && getAfter(directoryPath(familyId, userId)).data.updatedAt == membershipAfter(userId).updatedAt;
+    }
+
+    // One login -> one membership. The browser may only create its own
+    // membership as either the bootstrap Owner (with a new family) or by
+    // accepting a valid invitation; managers may change role/status and the
+    // Owner may transfer ownership. Nothing else can touch this collection.
     match /familyUsers/{userId} {
-      allow get: if signedIn() && request.auth.uid == userId;
-      allow list, create, update, delete: if false;
+      // Users can read their own membership; active Owner/Admins can read the
+      // membership documents of people in their own family so the access
+      // screen can change roles and transfer ownership. Listing is never
+      // allowed (the directory collection is the display source).
+      allow get: if signedIn() && (
+        request.auth.uid == userId
+        || (resource != null && resource.data.familyId is string && isManager(resource.data.familyId))
+      );
+      allow list, delete: if false;
+
+      allow create: if request.auth.uid == userId
+        && verified()
+        && hasKeys(request.resource.data, [
+          'familyId', 'role', 'status', 'invitationId', 'invitedBy',
+          'joinedAt', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && request.resource.data.familyId is string
+        && request.resource.data.familyId.size() > 0
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.joinedAt == request.time
+        && (
+          // Bootstrap: Owner of a brand-new family created in the same commit.
+          (request.resource.data.role == 'owner'
+            && request.resource.data.invitationId == null
+            && request.resource.data.invitedBy == null
+            && liveFamilyAfter(request.resource.data.familyId)
+            && familyAfter(request.resource.data.familyId).createdBy == request.auth.uid
+            && familyAfter(request.resource.data.familyId).ownerId == request.auth.uid
+            && familyAfter(request.resource.data.familyId).createdAt == request.time
+            && existsAfter(directoryPath(request.resource.data.familyId, userId))
+            && getAfter(directoryPath(request.resource.data.familyId, userId)).data.role == 'owner'
+            && getAfter(directoryPath(request.resource.data.familyId, userId)).data.status == 'active'
+            && getAfter(directoryPath(request.resource.data.familyId, userId)).data.email == authEmail()
+            && getAfter(directoryPath(request.resource.data.familyId, userId)).data.joinedAt == request.time
+            && getAfter(directoryPath(request.resource.data.familyId, userId)).data.createdAt == request.time
+            && getAfter(directoryPath(request.resource.data.familyId, userId)).data.updatedAt == request.time)
+          ||
+          // Accepting an invitation to an existing family.
+          (request.resource.data.role in ['admin', 'member']
+            && liveFamilyAfter(request.resource.data.familyId)
+            && validAcceptedInvitation(
+              request.resource.data.invitationId,
+              request.resource.data.familyId,
+              request.resource.data.role,
+              userId,
+              authEmail(),
+              request.resource.data.invitedBy
+            )
+            && existsAfter(directoryPath(request.resource.data.familyId, userId))
+            && getAfter(directoryPath(request.resource.data.familyId, userId)).data.role == request.resource.data.role
+            && getAfter(directoryPath(request.resource.data.familyId, userId)).data.status == 'active'
+            && getAfter(directoryPath(request.resource.data.familyId, userId)).data.email == authEmail()
+            && getAfter(directoryPath(request.resource.data.familyId, userId)).data.joinedAt == request.time
+            && getAfter(directoryPath(request.resource.data.familyId, userId)).data.createdAt == request.time
+            && getAfter(directoryPath(request.resource.data.familyId, userId)).data.updatedAt == request.time)
+        );
+
+      allow update: if verified() && (
+        // A paused or removed member of the same family accepts a new invitation.
+        (request.auth.uid == userId
+          && resource.data.familyId == request.resource.data.familyId
+          && resource.data.status in ['disabled', 'removed']
+          && request.resource.data.status == 'active'
+          && request.resource.data.role in ['admin', 'member']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'role', 'status', 'invitedBy', 'joinedAt', 'updatedAt', 'updatedBy', 'invitationId'
+          ])
+          && request.resource.data.invitationId is string
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.joinedAt == request.time
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.createdBy == resource.data.createdBy
+          && liveFamilyAfter(request.resource.data.familyId)
+          && validAcceptedInvitation(
+            request.resource.data.invitationId,
+            request.resource.data.familyId,
+            request.resource.data.role,
+            userId,
+            authEmail(),
+            request.resource.data.invitedBy
+          )
+          && directoryMatchesAfter(request.resource.data.familyId, userId))
+        ||
+        // Owners/Admins change the role or status of another non-owner account.
+        (isManager(resource.data.familyId)
+          && request.auth.uid != userId
+          && request.resource.data.familyId == resource.data.familyId
+          && resource.data.role != 'owner'
+          && !(actorMembership().role == 'admin' && resource.data.role == 'admin')
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.joinedAt == resource.data.joinedAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && liveFamily(resource.data.familyId)
+          && (
+            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt', 'updatedBy'])
+              && request.resource.data.role in ['admin', 'member']
+              && request.resource.data.status == resource.data.status
+              && request.resource.data.role != resource.data.role)
+            ||
+            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'updatedBy'])
+              && request.resource.data.status in ['active', 'disabled', 'removed']
+              && resource.data.status != 'removed'
+              && request.resource.data.role == resource.data.role
+              && request.resource.data.status != resource.data.status)
+          )
+          && directoryMatchesAfter(resource.data.familyId, userId))
+        ||
+        // Ownership transfer: the current Owner becomes an Admin.
+        (request.auth.uid == userId
+          && isOwner(request.resource.data.familyId)
+          && resource.data.familyId == request.resource.data.familyId
+          && resource.data.role == 'owner'
+          && resource.data.status == 'active'
+          && request.resource.data.role == 'admin'
+          && request.resource.data.status == 'active'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt', 'updatedBy'])
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && liveFamilyAfter(request.resource.data.familyId)
+          && familyAfter(request.resource.data.familyId).ownerId != request.auth.uid
+          && existsAfter(userPath(familyAfter(request.resource.data.familyId).ownerId))
+          && membershipAfter(familyAfter(request.resource.data.familyId).ownerId).familyId == resource.data.familyId
+          && membershipAfter(familyAfter(request.resource.data.familyId).ownerId).role == 'owner'
+          && membershipAfter(familyAfter(request.resource.data.familyId).ownerId).status == 'active'
+          && directoryMatchesAfter(resource.data.familyId, request.auth.uid)
+          && directoryMatchesAfter(resource.data.familyId, familyAfter(request.resource.data.familyId).ownerId))
+        ||
+        // Ownership transfer: another active member becomes the Owner.
+        (request.auth.uid != userId
+          && isOwner(resource.data.familyId)
+          && resource.data.familyId == request.resource.data.familyId
+          && resource.data.status == 'active'
+          && resource.data.role in ['admin', 'member']
+          && request.resource.data.role == 'owner'
+          && request.resource.data.status == 'active'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt', 'updatedBy'])
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && liveFamilyAfter(resource.data.familyId)
+          && familyAfter(resource.data.familyId).ownerId == userId
+          && membershipAfter(request.auth.uid).role == 'admin'
+          && membershipAfter(request.auth.uid).status == 'active'
+          && directoryMatchesAfter(resource.data.familyId, userId)
+          && directoryMatchesAfter(resource.data.familyId, request.auth.uid))
+      );
     }
 
     match /families/{familyId} {
       allow get, list: if isActiveMember(familyId);
-      allow create, delete: if false;
+      allow delete: if false;
 
-      // Owners and admins may edit family details from Settings; nothing else
-      // (ids, ownership, audit creation fields, soft-delete marker) can change.
-      allow update: if isManager(familyId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'currencyCode', 'adultAgeThreshold', 'updatedAt', 'updatedBy'
+      // Bootstrap creates the family document together with the owner's
+      // membership and directory entry.
+      allow create: if verified()
+        && request.auth.uid == request.resource.data.createdBy
+        && hasKeys(request.resource.data, [
+          'name', 'currencyCode', 'adultAgeThreshold', 'ownerId',
+          'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'deletedAt'
         ])
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 1
@@ -64,15 +302,104 @@ service cloud.firestore {
         && request.resource.data.adultAgeThreshold is int
         && request.resource.data.adultAgeThreshold >= 1
         && request.resource.data.adultAgeThreshold <= 120
+        && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.updatedBy == request.auth.uid
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.deletedAt == null
+        && existsAfter(userPath(request.auth.uid))
+        && membershipAfter(request.auth.uid).familyId == familyId
+        && membershipAfter(request.auth.uid).role == 'owner'
+        && membershipAfter(request.auth.uid).status == 'active'
+        && membershipAfter(request.auth.uid).joinedAt == request.time
+        && existsAfter(directoryPath(familyId, request.auth.uid))
+        && getAfter(directoryPath(familyId, request.auth.uid)).data.role == 'owner'
+        && getAfter(directoryPath(familyId, request.auth.uid)).data.status == 'active'
+        && getAfter(directoryPath(familyId, request.auth.uid)).data.email == authEmail();
+
+      allow update: if liveFamily(familyId) && (
+        // Owners and admins may edit family details from Settings; nothing else
+        // (ids, ownership, audit creation fields, soft-delete marker) can change.
+        (isManager(familyId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'currencyCode', 'adultAgeThreshold', 'updatedAt', 'updatedBy'
+          ])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1
+          && request.resource.data.name.size() <= 80
+          && request.resource.data.currencyCode is string
+          && request.resource.data.currencyCode.matches('^[A-Z]{3}$')
+          && request.resource.data.adultAgeThreshold is int
+          && request.resource.data.adultAgeThreshold >= 1
+          && request.resource.data.adultAgeThreshold <= 120
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time)
+        ||
+        // Ownership transfer updates ownerId together with both memberships
+        // and both directory entries.
+        (isOwner(familyId)
+          && resource.data.ownerId == request.auth.uid
+          && request.resource.data.ownerId is string
+          && request.resource.data.ownerId != request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerId', 'updatedBy', 'updatedAt'])
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && existsAfter(userPath(request.resource.data.ownerId))
+          && membershipAfter(request.resource.data.ownerId).familyId == familyId
+          && membershipAfter(request.resource.data.ownerId).role == 'owner'
+          && membershipAfter(request.resource.data.ownerId).status == 'active'
+          && membershipAfter(request.resource.data.ownerId).updatedAt == request.time
+          && existsAfter(directoryPath(familyId, request.resource.data.ownerId))
+          && getAfter(directoryPath(familyId, request.resource.data.ownerId)).data.role == 'owner'
+          && getAfter(directoryPath(familyId, request.resource.data.ownerId)).data.updatedAt == request.time
+          && membershipAfter(request.auth.uid).role == 'admin'
+          && membershipAfter(request.auth.uid).status == 'active'
+          && membershipAfter(request.auth.uid).updatedAt == request.time
+          && getAfter(directoryPath(familyId, request.auth.uid)).data.role == 'admin'
+          && getAfter(directoryPath(familyId, request.auth.uid)).data.updatedAt == request.time)
+      );
     }
 
-    // Directory entries are written only by Cloud Functions. Active members of
-    // the same family can read them (names and roles are shared family info).
+    // Directory entries: active members can read them. A user may write only
+    // their own entry while it matches their membership document, and managers
+    // may update another non-owner entry together with that membership.
     match /families/{familyId}/directory/{userId} {
       allow get, list: if isActiveMember(familyId);
-      allow write: if false;
+      allow delete: if false;
+
+      allow create: if verified()
+        && request.auth.uid == userId
+        && hasKeys(request.resource.data, ['email', 'role', 'status', 'joinedAt', 'createdAt', 'updatedAt'])
+        && request.resource.data.email == authEmail()
+        && request.resource.data.role in ['owner', 'admin', 'member']
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.joinedAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && existsAfter(userPath(userId))
+        && membershipAfter(userId).createdAt == request.time
+        && directoryMatchesAfter(familyId, userId);
+
+      allow update: if verified() && (
+        (request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status', 'joinedAt', 'updatedAt'])
+          && request.resource.data.email == resource.data.email
+          && request.resource.data.email == authEmail()
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && directoryMatchesAfter(familyId, userId))
+        ||
+        (isManager(familyId)
+          && request.auth.uid != userId
+          && resource.data.role != 'owner'
+          && !(actorMembership().role == 'admin' && resource.data.role == 'admin')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status', 'updatedAt'])
+          && request.resource.data.email == resource.data.email
+          && request.resource.data.joinedAt == resource.data.joinedAt
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && directoryMatchesAfter(familyId, userId))
+      );
     }
 
     // Stage 2 will store family member profiles here. Stage 1 only reserves the
@@ -82,11 +409,63 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Invitations are created, accepted and revoked by Cloud Functions only.
-    // Managers can read invitations that belong to their own family.
+    // Invitations: managers can create/read/revoke invitations for their own
+    // family; an invitee can read an invitation addressed to their exact
+    // verified email and accept it once before it expires.
     match /invitations/{invitationId} {
-      allow get, list: if signedIn() && isManager(resource.data.familyId);
-      allow write: if false;
+      allow get, list: if signedIn() && (
+        (verified() && resource.data.email == authEmail())
+        || isManager(resource.data.familyId)
+      );
+      allow delete: if false;
+
+      allow create: if verified()
+        && isManager(request.resource.data.familyId)
+        && hasKeys(request.resource.data, [
+          'familyId', 'email', 'role', 'invitedBy', 'expiresAt',
+          'acceptedAt', 'acceptedBy', 'revokedAt', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.familyId is string
+        && request.resource.data.email is string
+        && validEmail(request.resource.data.email)
+        && request.resource.data.email == request.resource.data.email.lower()
+        && request.resource.data.role in ['admin', 'member']
+        && request.resource.data.invitedBy == request.auth.uid
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(31, 'd')
+        && request.resource.data.acceptedAt == null
+        && request.resource.data.acceptedBy == null
+        && request.resource.data.revokedAt == null
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && liveFamily(request.resource.data.familyId);
+
+      allow update: if (
+        // Manager revokes a pending invitation (also used when re-inviting the
+        // same address replaces an older pending link).
+        (isManager(resource.data.familyId)
+          && resource.data.acceptedAt == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revokedAt', 'updatedAt'])
+          && request.resource.data.revokedAt != null
+          && (request.resource.data.revokedAt == resource.data.revokedAt
+            || request.resource.data.revokedAt == request.time)
+          && request.resource.data.updatedAt == request.time
+          && liveFamily(resource.data.familyId))
+        ||
+        // Invitee accepts a valid pending invitation for their exact email.
+        (verified()
+          && resource.data.email == authEmail()
+          && resource.data.acceptedAt == null
+          && resource.data.revokedAt == null
+          && resource.data.expiresAt is timestamp
+          && resource.data.expiresAt > request.time
+          && liveFamily(resource.data.familyId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acceptedAt', 'acceptedBy', 'updatedAt'])
+          && request.resource.data.acceptedAt == request.time
+          && request.resource.data.acceptedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time)
+      );
     }
 
     // Deny everything that is not explicitly allowed above.

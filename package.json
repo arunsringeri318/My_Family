@@ -6,16 +6,15 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "typecheck": "tsc -b --pretty false && tsc -p functions/tsconfig.json --noEmit --pretty false",
-    "typecheck:functions": "tsc -p functions/tsconfig.json --noEmit --pretty false",
+    "typecheck": "tsc -b --pretty false",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:rules": "firebase emulators:exec --only firestore --project demo-my-family \"vitest run --config vitest.rules.config.ts\"",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:rules && pnpm test:integration && pnpm build",
     "preview": "vite preview",
-    "test:integration": "pnpm --filter @my-family/functions build && firebase emulators:exec --only auth,firestore,functions --project demo-my-family \"vitest run --config vitest.integration.config.ts\"",
-    "emulators": "pnpm --filter @my-family/functions build && firebase emulators:start --only auth,firestore,functions,storage --project demo-my-family"
+    "test:integration": "firebase emulators:exec --only auth,firestore --project demo-my-family \"vitest run --config vitest.integration.config.ts\"",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-my-family"
   },
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",

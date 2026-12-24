@@ -1,6 +1,7 @@
 /**
- * Browser-side access to the validation rules shared with Cloud Functions.
- * The single source of truth lives in functions/src/shared/validation.ts.
+ * Browser-side access to the validation rules shared by the UI and the
+ * client-side family actions. The single source of truth lives in
+ * src/shared/validation.ts.
  */
 export {
   EMAIL_MAX,
@@ -19,4 +20,4 @@ export {
   type InvitationInput,
   type InviteRole,
   type ValidationResult,
-} from '../../functions/src/shared/validation';
+} from '../shared/validation';

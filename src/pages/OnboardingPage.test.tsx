@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OnboardingPage } from './OnboardingPage';
 
 const mocks = vi.hoisted(() => ({
-  invokeFunction: vi.fn(),
+  bootstrapFamily: vi.fn(),
   refreshMembership: vi.fn(),
   signOut: vi.fn(),
   authState: {
@@ -29,8 +29,11 @@ vi.mock('@/features/auth/auth-context', () => ({
   useAuth: () => mocks.authState,
 }));
 
+vi.mock('@/lib/family-client', () => ({
+  bootstrapFamily: mocks.bootstrapFamily,
+}));
+
 vi.mock('@/lib/api', () => ({
-  invokeFunction: mocks.invokeFunction,
   actionCodeSettings: () => ({ url: 'http://localhost/auth/action', handleCodeInApp: true }),
 }));
 
@@ -56,7 +59,7 @@ function renderOnboarding() {
 
 describe('OnboardingPage', () => {
   beforeEach(() => {
-    mocks.invokeFunction.mockReset();
+    mocks.bootstrapFamily.mockReset();
     mocks.refreshMembership.mockReset();
     mocks.authState.user = { uid: 'u1', email: 'owner@example.test', emailVerified: true };
     mocks.authState.membership = null;
@@ -74,7 +77,7 @@ describe('OnboardingPage', () => {
   });
 
   it('creates the family through the callable, refreshes access and opens home', async () => {
-    mocks.invokeFunction.mockResolvedValue({ id: 'family-1', name: 'Our Family' });
+    mocks.bootstrapFamily.mockResolvedValue({ id: 'family-1', name: 'Our Family', currencyCode: 'INR', adultAgeThreshold: 18 });
     mocks.refreshMembership.mockResolvedValue({ status: 'active' });
     const user = userEvent.setup();
     renderOnboarding();
@@ -85,12 +88,12 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: /create our family/i }));
 
     expect(await screen.findByText('Family home destination')).toBeInTheDocument();
-    expect(mocks.invokeFunction).toHaveBeenCalledWith('bootstrapFamily', { familyName: 'Our Family' });
+    expect(mocks.bootstrapFamily).toHaveBeenCalledWith('Our Family');
     expect(mocks.refreshMembership).toHaveBeenCalledTimes(1);
   });
 
   it('shows the server message when the account already belongs to a family', async () => {
-    mocks.invokeFunction.mockRejectedValue(new Error('This account already belongs to a family.'));
+    mocks.bootstrapFamily.mockRejectedValue(new Error('This account already belongs to a family.'));
     const user = userEvent.setup();
     renderOnboarding();
 

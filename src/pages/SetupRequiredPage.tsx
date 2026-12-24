@@ -21,7 +21,7 @@ const STEPS = [
   {
     icon: Terminal,
     title: 'Enable services, deploy and restart',
-    body: 'In the Firebase project enable Email/Password sign-in, create Firestore and Storage (the Blaze plan is required for Cloud Functions), authorize your Hosting domain for sign-in emails, then deploy rules, indexes, functions and Hosting. Full steps and the GitHub Actions setup are in README.md.',
+    body: 'In the Firebase project enable Email/Password sign-in, create Firestore (the free Spark plan is enough — Stage 1 needs no Cloud Functions or Storage), add arunsringeri318.github.io to Authentication → Settings → Authorized domains, then deploy Firestore rules and indexes. GitHub Actions publishes the app to GitHub Pages. Full steps are in README.md.',
     code: 'pnpm install\npnpm dev',
   },
 ];
@@ -46,8 +46,8 @@ export function SetupRequiredPage() {
             Connect your private backend to continue
           </h1>
           <p className="mt-3 text-pretty text-sm leading-relaxed text-muted">
-            The app is ready, but it needs your own Firebase project (Authentication, Firestore, Storage and Cloud
-            Functions) before anyone can sign in. No family data is stored or shown until it’s connected.
+            The app is ready, but it needs your own Firebase project (Authentication, Firestore and security rules)
+            before anyone can sign in. No family data is stored or shown until it’s connected.
           </p>
 
           <Alert
@@ -83,9 +83,10 @@ export function SetupRequiredPage() {
               <ShieldAlert className="mt-0.5 h-4.5 w-4.5 shrink-0 text-brand" aria-hidden="true" />
               <p className="text-xs leading-relaxed text-muted">
                 Only the public Firebase web app config belongs in this app. Creating families, invitations, role
-                changes and ownership transfers run in callable Cloud Functions using the Admin SDK, and Firestore
-                security rules keep every family’s data private. Service-account keys belong only in GitHub Actions
-                secrets. Full steps are in{' '}
+                changes and ownership transfers run in the browser as Firestore transactions, and the rules in
+                firestore.rules validate and authorise every write. Stage 1 uses no Cloud Functions or Storage, so the
+                free Spark plan is enough. Service-account keys belong only in GitHub Actions secrets. Full steps are
+                in{' '}
                 <code className="rounded bg-surface-3 px-1 py-0.5 font-bold text-ink-soft">README.md</code>.
               </p>
             </div>
