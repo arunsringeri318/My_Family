@@ -1,10 +1,32 @@
+import { copyFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+// GitHub Pages serves this repository as a project site at /My_Family/.
+export const APP_BASE = '/My_Family/';
+
+/**
+ * GitHub Pages has no SPA rewrite rules. Serving index.html as 404.html lets the
+ * client-side router handle deep links such as /My_Family/accept-invite, and
+ * .nojekyll stops Jekyll from touching the built assets.
+ */
+function githubPagesSpaFallback() {
+  return {
+    name: 'github-pages-spa-fallback',
+    apply: 'build' as const,
+    closeBundle() {
+      const outDir = path.resolve(import.meta.dirname, 'dist');
+      copyFileSync(path.join(outDir, 'index.html'), path.join(outDir, '404.html'));
+      writeFileSync(path.join(outDir, '.nojekyll'), '');
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  base: APP_BASE,
+  plugins: [react(), tailwindcss(), githubPagesSpaFallback()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

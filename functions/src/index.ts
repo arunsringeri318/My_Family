@@ -76,7 +76,7 @@ function appBaseUrl(): string {
   const configured = (process.env.APP_BASE_URL ?? '').trim().replace(/\/+$/, '');
   if (configured) return configured;
   // Invitation links created on a local emulator should point at the local Vite dev server.
-  if (process.env.FUNCTIONS_EMULATOR === 'true') return 'http://localhost:5173';
+  if (process.env.FUNCTIONS_EMULATOR === 'true') return 'http://localhost:5173/My_Family';
   return DEFAULT_APP_BASE_URL;
 }
 

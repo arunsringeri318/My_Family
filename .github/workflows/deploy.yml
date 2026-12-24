@@ -1,4 +1,4 @@
-name: Deploy to Firebase
+name: Deploy
 
 on:
   push:
@@ -9,17 +9,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: firebase-deploy
+  group: deploy-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Build and deploy Hosting, rules, indexes and Functions
+  pages:
+    name: Build and deploy GitHub Pages
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
       - uses: actions/setup-node@v5
         with:
@@ -48,6 +54,34 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
         run: pnpm build
 
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
+
+  firebase:
+    name: Deploy Firebase rules, indexes and Functions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Check deploy credentials are configured
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI }}
@@ -62,9 +96,13 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MYFAMILYSRINGERI }}
 
+      - name: Build Cloud Functions
+        run: pnpm --filter @my-family/functions build
+
+      # The web app is hosted on GitHub Pages; Firebase only hosts the backend.
       - name: Deploy to Firebase project myfamilysingeri
         run: >
           pnpm dlx firebase-tools@16.0.1 deploy
           --project myfamilysingeri
-          --only hosting,firestore:rules,firestore:indexes,storage,functions
+          --only firestore:rules,firestore:indexes,storage,functions
           --non-interactive

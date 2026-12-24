@@ -29,11 +29,22 @@ export async function invokeFunction<T>(name: CallableName, data: Record<string,
   }
 }
 
+/** Vite base path without its trailing slash, used as the router basename. */
+export const APP_BASE_PATH = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/';
+
+/** Absolute URL of the app root, including the GitHub Pages base path. */
+export function appBaseUrl(origin: string = window.location.origin): string {
+  const base = import.meta.env.BASE_URL.endsWith('/')
+    ? import.meta.env.BASE_URL
+    : `${import.meta.env.BASE_URL}/`;
+  return `${origin}${base}`;
+}
+
 /** Action link handled by our own /auth/action page (verification and reset). */
 export function actionCodeSettings(next: string = '/'): ActionCodeSettings {
   const safeNext = safeNextPath(next) ?? '/';
   return {
-    url: `${window.location.origin}/auth/action?next=${encodeURIComponent(safeNext)}`,
+    url: `${appBaseUrl()}auth/action?next=${encodeURIComponent(safeNext)}`,
     handleCodeInApp: true,
   };
 }

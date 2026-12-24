@@ -20,12 +20,14 @@ Stage 2 (family member profiles, records, money, documents and so on) has **not*
 | Concern | Provider |
 | --- | --- |
 | Source code and CI/CD | GitHub (`arunsringeri318/My_Family`) |
-| Hosting | Firebase Hosting (deployed by GitHub Actions) |
+| Web app hosting | **GitHub Pages** — `https://arunsringeri318.github.io/My_Family/` (deployed by GitHub Actions) |
 | Sign-in and account emails | Firebase Authentication (Email/Password) |
 | Database and security rules | Cloud Firestore |
 | File storage and security rules | Cloud Storage for Firebase |
 | Privileged operations | Callable Cloud Functions (`asia-south1`) using the Admin SDK |
-| Target project | `myfamilysingeri` (`https://myfamilysingeri.web.app`) |
+| Backend Firebase project | `myfamilysingeri` |
+
+The backend stays on Firebase (Authentication, Firestore, Storage, Cloud Functions). Hosting is on GitHub Pages, deployed by GitHub Actions, in the same spirit as FinTrack. **Firebase Hosting is not used.**
 
 ### Data model
 
@@ -58,19 +60,19 @@ Errors carry a stable `details.code` (for example `invitation_expired`). The bro
 My Family does **not** send invitation emails yet. When an Owner or Admin creates an invitation, the app shows a single-use link such as:
 
 ```
-https://myfamilysingeri.web.app/accept-invite?invitation=<invitationId>
+https://arunsringeri318.github.io/My_Family/accept-invite?invitation=<invitationId>
 ```
 
 Copy it and send it to the person yourself (WhatsApp, SMS or your own email). The link only works for an account signed in with the **exact invited email address** after that address has been verified. Inviting the same email again cancels the previous pending link; pausing or removing someone also cancels their pending invitations.
 
-The base URL for links defaults to `https://myfamilysingeri.web.app` and can be overridden with the `APP_BASE_URL` environment variable for the Functions runtime. Inside the Firebase emulator it automatically points at `http://localhost:5173`.
+The base URL for links defaults to `https://arunsringeri318.github.io/My_Family` and can be overridden with the `APP_BASE_URL` environment variable for the Functions runtime. Inside the Firebase emulator it automatically points at the local dev server (`http://localhost:5173/My_Family`).
 
 ### Account emails and `/auth/action`
 
 Firebase Authentication sends verification and password-reset emails itself. Both are requested with `handleCodeInApp: true` and a continue URL on our own `/auth/action` page, for example:
 
 ```
-https://myfamilysingeri.web.app/auth/action?mode=verifyEmail&oobCode=...&next=%2Fonboarding
+https://arunsringeri318.github.io/My_Family/auth/action?mode=verifyEmail&oobCode=...&next=%2Fonboarding
 ```
 
 `/auth/action` handles:
@@ -81,22 +83,29 @@ https://myfamilysingeri.web.app/auth/action?mode=verifyEmail&oobCode=...&next=%2
 - expired / already-used / unsupported links — explains the problem and offers a way forward
 - `/auth/action` with no `oobCode` — a fallback completion screen
 
-Only the domains in **Authentication → Settings → Authorized domains** can be used in action links. Keep `localhost`, `myfamilysingeri.web.app` and `myfamilysingeri.firebaseapp.com` authorized.
+Only the domains in **Authentication → Settings → Authorized domains** can be used in action links. Keep `localhost`, `arunsringeri318.github.io` and `myfamilysingeri.firebaseapp.com` authorized.
+
+### GitHub Pages details
+
+- The app is a single-page app served from the `/My_Family/` project-site base path. `vite.config.ts` sets `base: '/My_Family/'`, and `BrowserRouter` uses the same base.
+- `pnpm build` also writes `dist/404.html` (a copy of `index.html`) and `dist/.nojekyll`, so deep links such as `/My_Family/accept-invite?...` and `/My_Family/auth/action?...` load correctly on GitHub Pages.
+- If you later attach a custom domain or rename the repository, update `APP_BASE` in `vite.config.ts` and `DEFAULT_APP_BASE_URL` in `functions/src/shared/config.ts`.
 
 ---
 
-## Owner-side Firebase setup (one time)
+## Owner-side Firebase and GitHub setup (one time)
 
-The repository and CI are ready, but nobody can sign in against the live project until these console steps are done. There are no Firebase credentials in this repository and nothing was deployed by the migration itself.
+The repository and CI are ready, but nobody can sign in against the live project until these steps are done. There are no Firebase credentials in this repository and nothing was deployed by the migration itself.
 
 1. **Open the project**: <https://console.firebase.google.com/project/myfamilysingeri>. Upgrade to the **Blaze** plan — Cloud Functions cannot be deployed on Spark.
 2. **Add a Web app** under Project settings → General → Your apps. Copy the six config values (`apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`, `appId`).
-3. **Authentication**: Get started → Sign-in method → enable **Email/Password** (disable “Email link / passwordless”). Under Settings → Authorized domains make sure `localhost`, `myfamilysingeri.web.app` and `myfamilysingeri.firebaseapp.com` are present.
+3. **Authentication**: Get started → Sign-in method → enable **Email/Password** (disable “Email link / passwordless”). Under Settings → Authorized domains add `arunsringeri318.github.io` and make sure `localhost` and `myfamilysingeri.firebaseapp.com` are present.
 4. **Firestore Database**: create a database in production mode, ideally in `asia-south1` to sit near the Functions. Do not hand-create collections; the Functions create them.
 5. **Storage**: get started and create the default bucket. The browser only gets access through `storage.rules`.
 6. **Email templates**: the default Firebase verification and password-reset emails work with `handleCodeInApp: true`; you may customize their wording under Authentication → Templates. No template change is required for the links to return to `/auth/action`.
-7. **API key restrictions** (recommended): in Google Cloud Console → APIs & Services → Credentials → the browser key, restrict it to your Hosting domains and `localhost:5173` for local development. Because the key is a public identifier it is safe to expose in the built site, but it should not be usable from arbitrary sites.
-8. **Deploy** by pushing to `main` once the GitHub secrets and variables below are set (or run the deploy workflow manually).
+7. **API key restrictions** (recommended): in Google Cloud Console → APIs & Services → Credentials → the browser key, restrict it to `arunsringeri318.github.io` and `localhost:5173` for local development. Because the key is a public identifier it is safe to expose in the built site, but it should not be usable from arbitrary sites.
+8. **Enable GitHub Pages via Actions**: GitHub → Settings → Pages → Build and deployment → Source: **GitHub Actions**. The deploy workflow publishes the built app to `https://arunsringeri318.github.io/My_Family/`.
+9. **Add GitHub Actions variables and secret** (details below), then push to `main`.
 
 ---
 
@@ -131,6 +140,8 @@ The app refuses to start while any value is still a placeholder, or if a value l
 pnpm dev
 ```
 
+Open the printed Local URL including the base path: `http://localhost:5173/My_Family/`.
+
 ### Option B — local Firebase emulators (no cloud project needed)
 
 Start the Auth, Firestore, Functions and Storage emulators in one terminal:
@@ -151,7 +162,7 @@ VITE_FIREBASE_APP_ID=1:1234567890:web:demo
 VITE_USE_FIREBASE_EMULATORS=true
 ```
 
-`VITE_USE_FIREBASE_EMULATORS` only takes effect in dev builds and is ignored in production builds. Emulator ports are configured in `firebase.json` (Auth `9098`, Firestore `8181`, Functions `5002`, Storage `9198`, Hosting `5050`).
+`VITE_USE_FIREBASE_EMULATORS` only takes effect in dev builds and is ignored in production builds. Emulator ports are configured in `firebase.json` (Auth `9098`, Firestore `8181`, Functions `5002`, Storage `9198`).
 
 Emails “sent” by the Auth emulator are logged to the emulator terminal; you can open the printed action link in the browser to test verification and password reset.
 
@@ -167,7 +178,7 @@ pnpm lint                # ESLint for the whole workspace
 pnpm test                # unit tests (frontend + pure Functions domain rules)
 pnpm test:rules          # Firestore security-rules tests (starts the Firestore emulator)
 pnpm test:integration    # callable Functions + security-rules flow against Auth/Firestore/Functions emulators
-pnpm build               # production web build
+pnpm build               # production web build (including GitHub Pages 404.html fallback)
 pnpm check               # all of the above
 ```
 
@@ -180,7 +191,9 @@ Emulator-backed tests use the `demo-my-family` project id, so they never touch t
 Two workflows live in `.github/workflows`:
 
 - **`ci.yml`** runs on every push and pull request: frozen install, typecheck, lint, unit tests, Functions build, rules tests, integration tests and web build.
-- **`deploy.yml`** runs on push to `main` (and manually): installs, verifies, builds the web app with the repository variables below, authenticates with the service-account secret, then deploys Hosting, Firestore rules/indexes, Storage rules and Functions to `myfamilysingeri`.
+- **`deploy.yml`** runs on push to `main` (and manually), with two independent jobs:
+  - **pages** — verifies the app, builds it with the repository variables below, and deploys `dist` to GitHub Pages at `https://arunsringeri318.github.io/My_Family/`.
+  - **firebase** — authenticates with the service-account secret and deploys only **Firestore rules and indexes, Storage rules and Cloud Functions** to `myfamilysingeri`. It does not deploy Hosting.
 
 Repository configuration (GitHub → Settings → Secrets and variables → Actions):
 
@@ -203,13 +216,13 @@ Repository configuration (GitHub → Settings → Secrets and variables → Acti
 
 To create the deploy account: Google Cloud Console → IAM & Admin → Service accounts → create one for this project, then grant it the roles `firebase deploy` needs for these targets — Firebase Admin, Firebase Rules Admin, Cloud Functions Admin, Service Account User, Cloud Build Editor, Artifact Registry Admin/Writer and Storage Admin (or an equivalent least-privilege set). Create a JSON key, paste the whole JSON into the GitHub secret, and do not store it anywhere in the repository. Enable the Cloud Functions, Cloud Build, Artifact Registry and Cloud Storage APIs if the first deploy asks for them.
 
-`.firebaserc` already pins the default project to `myfamilysingeri`. To deploy manually from a machine that is logged in with `firebase login` and has JDK 22+:
+`.firebaserc` already pins the default project to `myfamilysingeri`. To deploy the backend manually from a machine that is logged in with `firebase login` and has JDK 22+:
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm build
+pnpm --filter @my-family/functions build
 pnpm dlx firebase-tools@16.0.1 deploy --project myfamilysingeri \
-  --only hosting,firestore:rules,firestore:indexes,storage,functions
+  --only firestore:rules,firestore:indexes,storage,functions
 ```
 
 ---

@@ -228,7 +228,7 @@ describe('invitations, roles and ownership transfer', () => {
     expect(invitation.role).toBe('member');
     // Inside the Functions emulator, links point at the local Vite dev server.
     expect(invitation.inviteUrl).toBe(
-      `http://localhost:5173/accept-invite?invitation=${encodeURIComponent(invitation.id)}`,
+      `http://localhost:5173/My_Family/accept-invite?invitation=${encodeURIComponent(invitation.id)}`,
     );
 
     // The invitee can read the invitation list only if they are a manager, which

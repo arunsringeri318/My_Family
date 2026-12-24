@@ -1,29 +1,4 @@
 {
-  "hosting": {
-    "public": "dist",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
-    "rewrites": [{ "source": "**", "destination": "/index.html" }],
-    "headers": [
-      {
-        "source": "**",
-        "headers": [
-          { "key": "X-Content-Type-Options", "value": "nosniff" },
-          { "key": "X-Frame-Options", "value": "DENY" },
-          { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-          { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" },
-          { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains" }
-        ]
-      },
-      {
-        "source": "/assets/**",
-        "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
-      },
-      {
-        "source": "/index.html",
-        "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }]
-      }
-    ]
-  },
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
@@ -35,16 +10,27 @@
     {
       "source": "functions",
       "codebase": "default",
-      "predeploy": ["pnpm --filter @my-family/functions build"]
+      "predeploy": [
+        "pnpm --filter @my-family/functions build"
+      ]
     }
   ],
   "emulators": {
-    "auth": { "port": 9098 },
-    "firestore": { "port": 8181 },
-    "storage": { "port": 9198 },
-    "functions": { "port": 5002 },
-    "hosting": { "port": 5050 },
-    "ui": { "enabled": false },
+    "auth": {
+      "port": 9098
+    },
+    "firestore": {
+      "port": 8181
+    },
+    "storage": {
+      "port": 9198
+    },
+    "functions": {
+      "port": 5002
+    },
+    "ui": {
+      "enabled": false
+    },
     "singleProjectMode": true
   }
 }

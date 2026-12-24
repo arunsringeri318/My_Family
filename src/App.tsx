@@ -13,7 +13,7 @@ import { FullPageLoader } from '@/components/ui';
 import { AuthProvider } from '@/features/auth/AuthProvider';
 import { useAuth } from '@/features/auth/auth-context';
 import { ThemeProvider } from '@/features/theme/ThemeProvider';
-import { safeNextPath } from '@/lib/api';
+import { APP_BASE_PATH, safeNextPath } from '@/lib/api';
 import { AccessRevokedPage } from '@/pages/AccessRevokedPage';
 import { FamilyAccessPage } from '@/pages/FamilyAccessPage';
 import { HomePage } from '@/pages/HomePage';
@@ -146,7 +146,7 @@ export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <BrowserRouter>
+        <BrowserRouter basename={APP_BASE_PATH}>
           <AppRoutes />
         </BrowserRouter>
       </AuthProvider>

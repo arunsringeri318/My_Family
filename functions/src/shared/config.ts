@@ -8,5 +8,5 @@ export const FUNCTIONS_REGION = 'asia-south1';
 /** Private Storage folder for family files. */
 export const FAMILY_FILES_PREFIX = 'families';
 
-/** Public Hosting origin used for invitation links when APP_BASE_URL is unset. */
-export const DEFAULT_APP_BASE_URL = 'https://myfamilysingeri.web.app';
+/** Public app URL (GitHub Pages project site) used for invitation links when APP_BASE_URL is unset. */
+export const DEFAULT_APP_BASE_URL = 'https://arunsringeri318.github.io/My_Family';
