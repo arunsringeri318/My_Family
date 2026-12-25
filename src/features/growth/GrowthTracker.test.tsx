@@ -133,6 +133,17 @@ describe('GrowthTracker infant dropdown', () => {
     expect(options.filter((label) => label?.toLowerCase() === 'aarav rao')).toEqual(['Aarav Rao']);
   });
 
+  it('keeps each infant’s measurement history collapsed by default', async () => {
+    mocks.loadFamilyGrowthEntries.mockResolvedValue([growthEntry({ infantName: 'Aarav', notes: 'Doctor visit' })]);
+    render(<GrowthTracker />);
+
+    const summary = await screen.findByText(/view details \(1 entry\)/i);
+    const history = summary.closest('details');
+    expect(history).not.toBeNull();
+    expect(history).not.toHaveAttribute('open');
+    expect(screen.getByRole('button', { name: /edit growth measurement/i })).toBeInTheDocument();
+  });
+
   it('lets the person type a different name through “Other name…”', async () => {
     mocks.loadFamilyMembers.mockResolvedValue([member('Aarav Rao', 'm1')]);
     const user = userEvent.setup();

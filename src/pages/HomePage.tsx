@@ -205,73 +205,89 @@ export function HomePage() {
         </Alert>
       )}
 
-      {/* Stats */}
-      <section aria-label="Family overview" className="grid gap-3 sm:grid-cols-3 sm:gap-4">
-        <Card className="p-4 sm:p-5">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold tracking-wide text-muted uppercase">Family profiles</p>
-              <p className="mt-2 text-3xl font-extrabold tracking-tight text-ink">
+      {/* Stats — all tiles sit side by side on every screen size */}
+      <section aria-label="Family overview" className="grid grid-cols-3 gap-2 sm:gap-4">
+        <Card className="min-w-0 p-3 sm:p-5">
+          <div className="flex items-start justify-between gap-1.5 sm:gap-3">
+            <div className="min-w-0">
+              <p className="text-[0.62rem] leading-tight font-bold tracking-wide text-muted uppercase sm:text-xs">
+                Family profiles
+              </p>
+              <p className="mt-1.5 text-2xl font-extrabold tracking-tight text-ink sm:mt-2 sm:text-3xl">
                 {countsLoading && !counts ? '—' : (counts?.profiles ?? 0)}
               </p>
             </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand-soft text-brand-strong">
-              <Users className="h-5 w-5" aria-hidden="true" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-strong sm:h-10 sm:w-10 sm:rounded-2xl">
+              <Users className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             </div>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-muted">Belonging to {family.name}</p>
+          <p className="mt-1.5 text-[0.68rem] leading-snug text-muted sm:mt-2 sm:text-xs sm:leading-relaxed">
+            Belonging to {family.name}
+          </p>
         </Card>
 
-        <Card className="p-4 sm:p-5">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold tracking-wide text-muted uppercase">Active logins</p>
-              <p className="mt-2 text-3xl font-extrabold tracking-tight text-ink">
+        <Card className="min-w-0 p-3 sm:p-5">
+          <div className="flex items-start justify-between gap-1.5 sm:gap-3">
+            <div className="min-w-0">
+              <p className="text-[0.62rem] leading-tight font-bold tracking-wide text-muted uppercase sm:text-xs">
+                Active logins
+              </p>
+              <p className="mt-1.5 text-2xl font-extrabold tracking-tight text-ink sm:mt-2 sm:text-3xl">
                 {countsLoading && !counts ? '—' : (counts?.logins ?? 0)}
               </p>
             </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-accent-soft text-accent">
-              <KeyRound className="h-5 w-5" aria-hidden="true" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent sm:h-10 sm:w-10 sm:rounded-2xl">
+              <KeyRound className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             </div>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-muted">People who can sign in right now</p>
+          <p className="mt-1.5 text-[0.68rem] leading-snug text-muted sm:mt-2 sm:text-xs sm:leading-relaxed">
+            People who can sign in right now
+          </p>
         </Card>
 
         {manager ? (
-          <Card className="p-4 sm:p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold tracking-wide text-muted uppercase">Pending invites</p>
-                <p className="mt-2 text-3xl font-extrabold tracking-tight text-ink">
+          <Card className="min-w-0 p-3 sm:p-5">
+            <div className="flex items-start justify-between gap-1.5 sm:gap-3">
+              <div className="min-w-0">
+                <p className="text-[0.62rem] leading-tight font-bold tracking-wide text-muted uppercase sm:text-xs">
+                  Pending invites
+                </p>
+                <p className="mt-1.5 text-2xl font-extrabold tracking-tight text-ink sm:mt-2 sm:text-3xl">
                   {countsLoading && !counts ? '—' : (counts?.pendingInvitations ?? 0)}
                 </p>
               </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-success-soft text-success">
-                <MailPlus className="h-5 w-5" aria-hidden="true" />
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-success-soft text-success sm:h-10 sm:w-10 sm:rounded-2xl">
+                <MailPlus className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
               </div>
             </div>
             <Link
               to="/settings/access"
-              className="mt-2 inline-flex items-center gap-1 rounded-lg text-xs font-bold text-brand-strong underline-offset-4 hover:underline"
+              className="mt-1.5 inline-flex items-center gap-1 rounded-lg text-[0.68rem] font-bold text-brand-strong underline-offset-4 hover:underline sm:mt-2 sm:text-xs"
             >
               Manage access
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
             </Link>
           </Card>
         ) : (
-          <Card className="p-4 sm:p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold tracking-wide text-muted uppercase">Your access</p>
-                <div className="mt-2.5">
-                  <Badge tone="success">Active</Badge>
+          <Card className="min-w-0 p-3 sm:p-5">
+            <div className="flex items-start justify-between gap-1.5 sm:gap-3">
+              <div className="min-w-0">
+                <p className="text-[0.62rem] leading-tight font-bold tracking-wide text-muted uppercase sm:text-xs">
+                  Your access
+                </p>
+                <div className="mt-1.5 sm:mt-2.5">
+                  <Badge tone="success" compact>
+                    Active
+                  </Badge>
                 </div>
               </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-success-soft text-success">
-                <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-success-soft text-success sm:h-10 sm:w-10 sm:rounded-2xl">
+                <ShieldCheck className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
               </div>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-muted">Signed in as {ROLE_LABEL[role]}</p>
+            <p className="mt-1.5 text-[0.68rem] leading-snug text-muted sm:mt-2 sm:text-xs sm:leading-relaxed">
+              Signed in as {ROLE_LABEL[role]}
+            </p>
           </Card>
         )}
       </section>
@@ -404,8 +420,8 @@ export function HomePage() {
                   <Sparkles className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-base font-extrabold text-ink">For Pooja</h2>
-                  <p className="text-xs leading-relaxed text-muted">Family names and Nakshatra for pooja and rituals.</p>
+                  <h2 className="text-base font-extrabold text-ink">For Rituals</h2>
+                  <p className="text-xs leading-relaxed text-muted">Names &amp; Nakshatra&apos;s</p>
                 </div>
               </div>
               {poojaMembers && poojaMembers.length > 0 && <Badge tone="brand">{poojaMembers.length}</Badge>}
@@ -420,7 +436,7 @@ export function HomePage() {
               <EmptyState
                 icon={Sparkles}
                 title="No family names yet"
-                description="Add family profiles with their Nakshatra in Family and they will be listed here for pooja."
+                description="Add family profiles with their Nakshatra in Family and they will be listed here for rituals."
                 action={
                   <Link
                     to="/family"

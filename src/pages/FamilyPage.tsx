@@ -9,6 +9,8 @@ import {
   FileText,
   GraduationCap,
   Heart,
+  LayoutGrid,
+  List,
   Mail,
   MapPin,
   Pencil,
@@ -18,6 +20,7 @@ import {
   Save,
   Sparkles,
   StickyNote,
+  Table2,
   Trash2,
   Upload,
   UserPlus,
@@ -100,6 +103,14 @@ const GENDER_LABEL: Record<Gender, string> = {
   other: 'Other',
   prefer_not_to_say: 'Prefer not to say',
 };
+
+type ProfileViewMode = 'tile' | 'table' | 'detail';
+
+const PROFILE_VIEWS: Array<{ value: ProfileViewMode; label: string; icon: LucideIcon }> = [
+  { value: 'tile', label: 'Tile', icon: LayoutGrid },
+  { value: 'table', label: 'Table', icon: Table2 },
+  { value: 'detail', label: 'Detail', icon: List },
+];
 
 const NOT_ADDED_OPTION: SelectOption = { value: '', label: 'Not added' };
 const GENDER_OPTIONS: SelectOption[] = [
@@ -189,6 +200,146 @@ function Detail({
   );
 }
 
+function MemberFullDetails({ member }: { member: FamilyMember }) {
+  const mapsUrl = googleMapsUrl(member.location);
+  const hasIdentity = Boolean(
+    member.aadhaar || member.pan || member.passportNumber || member.drivingLicence || member.voterId,
+  );
+
+  return (
+    <>
+            <dl className="mt-2.5 grid grid-cols-2 gap-x-2.5 gap-y-2">
+              {member.dateOfBirth && (
+                <Detail icon={Cake} label="Date of birth">
+                  {formatIsoDate(member.dateOfBirth)}
+                </Detail>
+              )}
+              {member.anniversaryDate && (
+                <Detail icon={Heart} label="Anniversary">
+                  {formatIsoDate(member.anniversaryDate)}
+                </Detail>
+              )}
+              {member.nakshatra && (
+                <Detail icon={Sparkles} label="Nakshatra">
+                  {member.nakshatra}
+                </Detail>
+              )}
+              {member.raashi && (
+                <Detail icon={Sparkles} label="Raashi">
+                  {member.raashi}
+                </Detail>
+              )}
+              {member.qualification && (
+                <Detail icon={GraduationCap} label="Qualification">
+                  {member.qualification}
+                </Detail>
+              )}
+              {member.phone && (
+                <Detail icon={Phone} label="Phone">
+                  {member.phone}
+                </Detail>
+              )}
+              {member.email && (
+                <Detail icon={Mail} label="Email">
+                  {member.email}
+                </Detail>
+              )}
+              {member.address && (
+                <Detail icon={MapPin} label="Address">
+                  {member.address}
+                </Detail>
+              )}
+              {member.location && mapsUrl && (
+                <div className="col-span-2 flex items-start gap-2">
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <dt className="text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">
+                      Google Maps location
+                    </dt>
+                    <dd className="break-words text-xs text-ink-soft">
+                      <span className="block">{member.location}</span>
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="mt-0.5 inline-flex items-center gap-1 rounded-lg text-[0.7rem] font-extrabold text-brand-strong underline-offset-4 hover:underline"
+                      >
+                        Open in Google Maps
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </a>
+                    </dd>
+                  </div>
+                </div>
+              )}
+            </dl>
+
+            {hasIdentity && (
+              <div className="mt-2.5 rounded-xl border border-line bg-surface-2/50 p-2.5">
+                <p className="mb-1.5 flex items-center gap-1.5 text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">
+                  <FileText className="h-3 w-3" aria-hidden="true" />
+                  Identity documents (family only)
+                </p>
+                <dl className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-xs">
+                  {member.aadhaar && (
+                    <div>
+                      <dt className="text-[0.62rem] font-bold text-muted">Aadhaar</dt>
+                      <dd className="break-words text-ink-soft">{member.aadhaar}</dd>
+                    </div>
+                  )}
+                  {member.pan && (
+                    <div>
+                      <dt className="text-[0.62rem] font-bold text-muted">PAN</dt>
+                      <dd className="break-words text-ink-soft">{member.pan}</dd>
+                    </div>
+                  )}
+                  {member.passportNumber && (
+                    <div>
+                      <dt className="text-[0.62rem] font-bold text-muted">Passport number</dt>
+                      <dd className="break-words text-ink-soft">{member.passportNumber}</dd>
+                    </div>
+                  )}
+                  {member.drivingLicence && (
+                    <div>
+                      <dt className="text-[0.62rem] font-bold text-muted">Driving licence</dt>
+                      <dd className="break-words text-ink-soft">{member.drivingLicence}</dd>
+                    </div>
+                  )}
+                  {member.voterId && (
+                    <div>
+                      <dt className="text-[0.62rem] font-bold text-muted">Voter ID</dt>
+                      <dd className="break-words text-ink-soft">{member.voterId}</dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+            )}
+
+            {member.customFields.length > 0 && (
+              <dl className="mt-2.5 grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-xs">
+                {member.customFields.map((field) => (
+                  <div key={field.label}>
+                    <dt className="text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">
+                      {field.label}
+                    </dt>
+                    <dd className="break-words whitespace-pre-line text-ink-soft">{field.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+
+            {member.notes && (
+              <div className="mt-2.5 flex items-start gap-2">
+                <StickyNote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">Notes</p>
+                  <p className="break-words whitespace-pre-line text-xs text-ink-soft">{member.notes}</p>
+                </div>
+              </div>
+            )}
+    </>
+  );
+}
+
 export function FamilyPage() {
   const { user, membership } = useAuth();
   const family = membership?.family;
@@ -197,6 +348,7 @@ export function FamilyPage() {
   const editMemberId = searchParams.get('edit');
 
   const [members, setMembers] = useState<FamilyMember[]>([]);
+  const [viewMode, setViewMode] = useState<ProfileViewMode>('tile');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -803,17 +955,227 @@ export function FamilyPage() {
             <p className="text-xs font-bold tracking-wide text-muted uppercase">
               {pluralize(members.length, 'profile')}
             </p>
-            <button
-              type="button"
-              onClick={() => setReloadToken((value) => value + 1)}
-              disabled={loading}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2 text-xs font-bold text-muted hover:text-ink disabled:opacity-60"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-              Refresh
-            </button>
+            <div className="flex items-center gap-1.5">
+              <div
+                role="group"
+                aria-label="Profile view"
+                className="inline-flex items-center gap-0.5 rounded-xl bg-surface-3 p-0.5"
+              >
+                {PROFILE_VIEWS.map(({ value, label, icon: Icon }) => {
+                  const active = viewMode === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-label={`${label} view`}
+                      aria-pressed={active}
+                      title={`${label} view`}
+                      onClick={() => setViewMode(value)}
+                      className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+                        active
+                          ? 'bg-surface text-brand-strong shadow-sm ring-1 ring-line'
+                          : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => setReloadToken((value) => value + 1)}
+                disabled={loading}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2 text-xs font-bold text-muted hover:text-ink disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                Refresh
+              </button>
+            </div>
           </div>
 
+          {viewMode === 'table' ? (
+            <Card className="overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[54rem] text-left text-xs">
+                  <thead className="bg-surface-2 text-[0.62rem] tracking-wide text-muted uppercase">
+                    <tr>
+                      <th scope="col" className="px-3 py-2.5 font-extrabold">Name</th>
+                      <th scope="col" className="px-3 py-2.5 font-extrabold">Birthday</th>
+                      <th scope="col" className="px-3 py-2.5 font-extrabold">Gender</th>
+                      <th scope="col" className="px-3 py-2.5 font-extrabold">Blood</th>
+                      <th scope="col" className="px-3 py-2.5 font-extrabold">Nakshatra</th>
+                      <th scope="col" className="px-3 py-2.5 font-extrabold">Raashi</th>
+                      <th scope="col" className="px-3 py-2.5 font-extrabold">Phone</th>
+                      <th scope="col" className="px-3 py-2.5 font-extrabold">Email</th>
+                      <th scope="col" className="px-3 py-2.5 text-right font-extrabold">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {members.map((member) => {
+                      const age = ageFromIsoDate(member.dateOfBirth);
+                      return (
+                        <tr key={member.id} className="align-middle">
+                          <td className="px-3 py-2.5">
+                            <div className="flex items-center gap-2">
+                              {member.photoDataUrl ? (
+                                <img
+                                  src={member.photoDataUrl}
+                                  alt=""
+                                  className="h-8 w-8 shrink-0 rounded-lg border border-line object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-[0.62rem] font-extrabold text-brand-strong">
+                                  {initialsForName(member.fullName)}
+                                </div>
+                              )}
+                              <span className="font-extrabold text-ink">{member.fullName}</span>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-muted">
+                            {member.dateOfBirth
+                              ? `${formatIsoDate(member.dateOfBirth, { day: 'numeric', month: 'short', year: 'numeric' })}${age !== null ? ` · ${pluralize(age, 'year')}` : ''}`
+                              : '—'}
+                          </td>
+                          <td className="px-3 py-2.5 text-muted">
+                            {member.gender ? GENDER_LABEL[member.gender] : '—'}
+                          </td>
+                          <td className="px-3 py-2.5 text-muted">{member.bloodGroup ?? '—'}</td>
+                          <td className="px-3 py-2.5 text-muted">{member.nakshatra ?? '—'}</td>
+                          <td className="px-3 py-2.5 text-muted">{member.raashi ?? '—'}</td>
+                          <td className="px-3 py-2.5 text-muted">{member.phone ?? '—'}</td>
+                          <td className="px-3 py-2.5 text-muted">{member.email ?? '—'}</td>
+                          <td className="px-3 py-2.5">
+                            <div className="flex items-center justify-end gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => openEditForm(member)}
+                                aria-label={`Edit ${member.fullName}`}
+                                title="Edit profile"
+                                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-3 hover:text-ink"
+                              >
+                                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                              {canDelete(member) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActionError(null);
+                                    setDeleteTarget(member);
+                                  }}
+                                  aria-label={`Delete ${member.fullName}`}
+                                  title="Delete profile"
+                                  className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          ) : viewMode === 'detail' ? (
+            <div className="space-y-2.5">
+              {members.map((member) => {
+                const age = ageFromIsoDate(member.dateOfBirth);
+                const hasDetails = Boolean(
+                  member.dateOfBirth ||
+                    member.anniversaryDate ||
+                    member.nakshatra ||
+                    member.raashi ||
+                    member.qualification ||
+                    member.phone ||
+                    member.email ||
+                    member.address ||
+                    member.location ||
+                    member.aadhaar ||
+                    member.pan ||
+                    member.passportNumber ||
+                    member.drivingLicence ||
+                    member.voterId ||
+                    member.customFields.length > 0 ||
+                    member.notes,
+                );
+                return (
+                  <Card key={member.id} className="p-3.5 sm:p-4">
+                    <div className="flex items-start gap-3">
+                      {member.photoDataUrl ? (
+                        <img
+                          src={member.photoDataUrl}
+                          alt={`${member.fullName} profile photo`}
+                          className="h-12 w-12 shrink-0 rounded-xl border border-line object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-xs font-extrabold text-brand-strong">
+                          {initialsForName(member.fullName)}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h3 className="break-words text-sm leading-tight font-extrabold text-ink">
+                            {member.fullName}
+                          </h3>
+                          {member.bloodGroup && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-danger-soft px-1.5 py-0.5 text-[0.6rem] leading-none font-extrabold text-danger">
+                              <Droplet className="h-2.5 w-2.5" aria-hidden="true" />
+                              {member.bloodGroup}
+                            </span>
+                          )}
+                          {member.gender && (
+                            <span className="inline-flex items-center rounded-full bg-surface-3 px-1.5 py-0.5 text-[0.6rem] leading-none font-extrabold text-ink-soft">
+                              {GENDER_LABEL[member.gender]}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[0.7rem] leading-snug font-semibold text-muted">
+                          {member.dateOfBirth
+                            ? `${formatIsoDate(member.dateOfBirth, { day: 'numeric', month: 'short', year: 'numeric' })}${age !== null ? ` · ${pluralize(age, 'year')}` : ''}`
+                            : 'Birthday not added'}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(member)}
+                          aria-label={`Edit ${member.fullName}`}
+                          title="Edit profile"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-3 hover:text-ink"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        {canDelete(member) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActionError(null);
+                              setDeleteTarget(member);
+                            }}
+                            aria-label={`Delete ${member.fullName}`}
+                            title="Delete profile"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="mt-3 border-t border-line pt-3">
+                      {hasDetails ? (
+                        <MemberFullDetails member={member} />
+                      ) : (
+                        <p className="text-[0.68rem] text-muted">No contact details or notes added yet.</p>
+                      )}
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          ) : (
           <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
             {members.map((member) => {
               const age = ageFromIsoDate(member.dateOfBirth);
@@ -914,134 +1276,7 @@ export function FamilyPage() {
                         <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
                       </summary>
 
-                      <dl className="mt-2.5 grid grid-cols-2 gap-x-2.5 gap-y-2">
-                        {member.dateOfBirth && (
-                          <Detail icon={Cake} label="Date of birth">
-                            {formatIsoDate(member.dateOfBirth)}
-                          </Detail>
-                        )}
-                        {member.anniversaryDate && (
-                          <Detail icon={Heart} label="Anniversary">
-                            {formatIsoDate(member.anniversaryDate)}
-                          </Detail>
-                        )}
-                        {member.nakshatra && (
-                          <Detail icon={Sparkles} label="Nakshatra">
-                            {member.nakshatra}
-                          </Detail>
-                        )}
-                        {member.raashi && (
-                          <Detail icon={Sparkles} label="Raashi">
-                            {member.raashi}
-                          </Detail>
-                        )}
-                        {member.qualification && (
-                          <Detail icon={GraduationCap} label="Qualification">
-                            {member.qualification}
-                          </Detail>
-                        )}
-                        {member.phone && (
-                          <Detail icon={Phone} label="Phone">
-                            {member.phone}
-                          </Detail>
-                        )}
-                        {member.email && (
-                          <Detail icon={Mail} label="Email">
-                            {member.email}
-                          </Detail>
-                        )}
-                        {member.address && (
-                          <Detail icon={MapPin} label="Address">
-                            {member.address}
-                          </Detail>
-                        )}
-                        {member.location && mapsUrl && (
-                          <div className="col-span-2 flex items-start gap-2">
-                            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
-                            <div className="min-w-0">
-                              <dt className="text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">
-                                Google Maps location
-                              </dt>
-                              <dd className="break-words text-xs text-ink-soft">
-                                <span className="block">{member.location}</span>
-                                <a
-                                  href={mapsUrl}
-                                  target="_blank"
-                                  rel="noreferrer noopener"
-                                  className="mt-0.5 inline-flex items-center gap-1 rounded-lg text-[0.7rem] font-extrabold text-brand-strong underline-offset-4 hover:underline"
-                                >
-                                  Open in Google Maps
-                                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                                </a>
-                              </dd>
-                            </div>
-                          </div>
-                        )}
-                      </dl>
-
-                      {hasIdentity && (
-                        <div className="mt-2.5 rounded-xl border border-line bg-surface-2/50 p-2.5">
-                          <p className="mb-1.5 flex items-center gap-1.5 text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">
-                            <FileText className="h-3 w-3" aria-hidden="true" />
-                            Identity documents (family only)
-                          </p>
-                          <dl className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-xs">
-                            {member.aadhaar && (
-                              <div>
-                                <dt className="text-[0.62rem] font-bold text-muted">Aadhaar</dt>
-                                <dd className="break-words text-ink-soft">{member.aadhaar}</dd>
-                              </div>
-                            )}
-                            {member.pan && (
-                              <div>
-                                <dt className="text-[0.62rem] font-bold text-muted">PAN</dt>
-                                <dd className="break-words text-ink-soft">{member.pan}</dd>
-                              </div>
-                            )}
-                            {member.passportNumber && (
-                              <div>
-                                <dt className="text-[0.62rem] font-bold text-muted">Passport number</dt>
-                                <dd className="break-words text-ink-soft">{member.passportNumber}</dd>
-                              </div>
-                            )}
-                            {member.drivingLicence && (
-                              <div>
-                                <dt className="text-[0.62rem] font-bold text-muted">Driving licence</dt>
-                                <dd className="break-words text-ink-soft">{member.drivingLicence}</dd>
-                              </div>
-                            )}
-                            {member.voterId && (
-                              <div>
-                                <dt className="text-[0.62rem] font-bold text-muted">Voter ID</dt>
-                                <dd className="break-words text-ink-soft">{member.voterId}</dd>
-                              </div>
-                            )}
-                          </dl>
-                        </div>
-                      )}
-
-                      {member.customFields.length > 0 && (
-                        <dl className="mt-2.5 grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-xs">
-                          {member.customFields.map((field) => (
-                            <div key={field.label}>
-                              <dt className="text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">
-                                {field.label}
-                              </dt>
-                              <dd className="break-words whitespace-pre-line text-ink-soft">{field.value}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                      )}
-
-                      {member.notes && (
-                        <div className="mt-2.5 flex items-start gap-2">
-                          <StickyNote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
-                          <div className="min-w-0">
-                            <p className="text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">Notes</p>
-                            <p className="break-words whitespace-pre-line text-xs text-ink-soft">{member.notes}</p>
-                          </div>
-                        </div>
-                      )}
+                      <MemberFullDetails member={member} />
                     </details>
                   ) : (
                     <p className="mt-2.5 border-t border-line pt-2 text-[0.68rem] text-muted">
@@ -1052,6 +1287,7 @@ export function FamilyPage() {
               );
             })}
           </div>
+          )}
         </section>
       )}
 
