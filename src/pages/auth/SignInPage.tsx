@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { ArrowRight, LogIn } from 'lucide-react';
 import { AuthCard, AuthLayout } from '@/components/AuthLayout';
+import { GoogleSignInButton } from '@/features/auth/GoogleSignInButton';
 import { Alert, Button, Field, Input, PasswordInput } from '@/components/ui';
 import { safeNextPath } from '@/lib/api';
 import { getAuthErrorMessage } from '@/lib/errors';
+import { googleRedirectError, signInWithGoogle } from '@/lib/google-auth';
 import { getFirebaseAuth } from '@/lib/firebase';
 import { normalizeEmail, validateEmail } from '@/lib/validation';
 
@@ -19,11 +21,42 @@ export function SignInPage() {
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const busy = submitting || googleBusy;
 
   const nextQuery = next ? `?next=${encodeURIComponent(next)}` : '';
 
+  useEffect(() => {
+    let active = true;
+    void googleRedirectError(
+      getFirebaseAuth(),
+      'We could not sign you in with Google. Please try again.',
+    ).then((message) => {
+      if (active && message) setFormError(message);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleGoogleSignIn() {
+    if (busy) return;
+    setFormError(null);
+    setFieldErrors({});
+    setGoogleBusy(true);
+    try {
+      const outcome = await signInWithGoogle(getFirebaseAuth());
+      if (outcome === 'signed-in') navigate(next ?? '/', { replace: true });
+    } catch (error) {
+      setFormError(getAuthErrorMessage(error, 'We could not sign you in with Google. Please try again.'));
+    } finally {
+      setGoogleBusy(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setFormError(null);
 
     const errors: { email?: string; password?: string } = {};
@@ -51,9 +84,17 @@ export function SignInPage() {
         title="Welcome back"
         description="Sign in with your own account to open your family’s private space."
       >
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          {formError && <Alert tone="error">{formError}</Alert>}
+        {formError && <Alert tone="error" className="mb-4">{formError}</Alert>}
 
+        <GoogleSignInButton onClick={() => void handleGoogleSignIn()} loading={googleBusy} disabled={submitting} />
+
+        <div className="my-5 flex items-center gap-3" aria-hidden="true">
+          <span className="h-px flex-1 bg-line" />
+          <span className="text-xs font-bold tracking-wide text-muted uppercase">or continue with email</span>
+          <span className="h-px flex-1 bg-line" />
+        </div>
+
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <Field label="Email address" htmlFor="signin-email" error={fieldErrors.email}>
             <Input
               id="signin-email"
@@ -66,7 +107,7 @@ export function SignInPage() {
               onChange={(event) => setEmail(event.target.value)}
               aria-invalid={Boolean(fieldErrors.email)}
               aria-describedby={fieldErrors.email ? 'signin-email-error' : undefined}
-              disabled={submitting}
+              disabled={busy}
             />
           </Field>
 
@@ -80,7 +121,7 @@ export function SignInPage() {
               onChange={(event) => setPassword(event.target.value)}
               aria-invalid={Boolean(fieldErrors.password)}
               aria-describedby={fieldErrors.password ? 'signin-password-error' : undefined}
-              disabled={submitting}
+              disabled={busy}
             />
           </Field>
 
@@ -93,7 +134,7 @@ export function SignInPage() {
             </Link>
           </div>
 
-          <Button type="submit" size="lg" className="w-full" loading={submitting}>
+          <Button type="submit" size="lg" className="w-full" loading={submitting} disabled={googleBusy}>
             Sign in
             {!submitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
           </Button>

@@ -39,10 +39,12 @@ function PublicOnly({ children }: { children: ReactNode }) {
 
   if (loading) return <FullPageLoader label="Checking your session…" />;
   if (!user) return <>{children}</>;
+  const next = safeNextPath(searchParams.get('next'));
+  // A post-login destination (for example an invitation link) wins over the
+  // default routing below, whether the person used email/password or Google.
+  if (next) return <Navigate to={next} replace />;
   if (membershipLoading && !membership) return <FullPageLoader label="Opening your family space…" />;
-  if (membership?.status === 'active') {
-    return <Navigate to={safeNextPath(searchParams.get('next')) ?? '/'} replace />;
-  }
+  if (membership?.status === 'active') return <Navigate to="/" replace />;
   if (!membership && !membershipError) return <Navigate to="/onboarding" replace />;
   return <Navigate to="/" replace />;
 }

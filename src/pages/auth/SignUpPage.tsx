@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { createUserWithEmailAndPassword, sendEmailVerification } from 'firebase/auth';
 import { ArrowRight, UserPlus } from 'lucide-react';
 import { AuthCard, AuthLayout } from '@/components/AuthLayout';
+import { GoogleSignInButton } from '@/features/auth/GoogleSignInButton';
 import { Alert, Button, Field, Input, PasswordInput } from '@/components/ui';
 import { actionCodeSettings, safeNextPath } from '@/lib/api';
 import { getAuthErrorMessage } from '@/lib/errors';
+import { googleRedirectError, signInWithGoogle } from '@/lib/google-auth';
 import { getFirebaseAuth } from '@/lib/firebase';
 import { normalizeEmail, validateEmail, validatePassword } from '@/lib/validation';
 
@@ -26,14 +28,45 @@ export function SignUpPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const busy = submitting || googleBusy;
 
   const nextQuery = next ? `?next=${encodeURIComponent(next)}` : '';
   // New accounts land on onboarding (verification gate + family creation)
   // unless they came from an invitation link.
   const destination = next ?? '/onboarding';
 
+  useEffect(() => {
+    let active = true;
+    void googleRedirectError(
+      getFirebaseAuth(),
+      'We could not sign you up with Google. Please try another way.',
+    ).then((message) => {
+      if (active && message) setFormError(message);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleGoogleSignIn() {
+    if (busy) return;
+    setFormError(null);
+    setFieldErrors({});
+    setGoogleBusy(true);
+    try {
+      const outcome = await signInWithGoogle(getFirebaseAuth());
+      if (outcome === 'signed-in') navigate(destination, { replace: true });
+    } catch (error) {
+      setFormError(getAuthErrorMessage(error, 'We could not sign you up with Google. Please try another way.'));
+    } finally {
+      setGoogleBusy(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setFormError(null);
     const errors: FieldErrors = {};
     const emailError = validateEmail(email);
@@ -70,9 +103,17 @@ export function SignUpPage() {
         title="Create your family"
         description="Start by creating the owner account. Verify your email, then set up your family space."
       >
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          {formError && <Alert tone="error">{formError}</Alert>}
+        {formError && <Alert tone="error" className="mb-4">{formError}</Alert>}
 
+        <GoogleSignInButton onClick={() => void handleGoogleSignIn()} loading={googleBusy} disabled={submitting} />
+
+        <div className="my-5 flex items-center gap-3" aria-hidden="true">
+          <span className="h-px flex-1 bg-line" />
+          <span className="text-xs font-bold tracking-wide text-muted uppercase">or sign up with email</span>
+          <span className="h-px flex-1 bg-line" />
+        </div>
+
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <Field label="Email address" htmlFor="signup-email" error={fieldErrors.email}>
             <Input
               id="signup-email"
@@ -85,7 +126,7 @@ export function SignUpPage() {
               onChange={(event) => setEmail(event.target.value)}
               aria-invalid={Boolean(fieldErrors.email)}
               aria-describedby={fieldErrors.email ? 'signup-email-error' : undefined}
-              disabled={submitting}
+              disabled={busy}
             />
           </Field>
 
@@ -104,7 +145,7 @@ export function SignUpPage() {
               onChange={(event) => setPassword(event.target.value)}
               aria-invalid={Boolean(fieldErrors.password)}
               aria-describedby={fieldErrors.password ? 'signup-password-error' : 'signup-password-hint'}
-              disabled={submitting}
+              disabled={busy}
             />
           </Field>
 
@@ -118,11 +159,11 @@ export function SignUpPage() {
               onChange={(event) => setConfirm(event.target.value)}
               aria-invalid={Boolean(fieldErrors.confirm)}
               aria-describedby={fieldErrors.confirm ? 'signup-confirm-error' : undefined}
-              disabled={submitting}
+              disabled={busy}
             />
           </Field>
 
-          <Button type="submit" size="lg" className="w-full" loading={submitting}>
+          <Button type="submit" size="lg" className="w-full" loading={submitting} disabled={googleBusy}>
             Create account
             {!submitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
           </Button>

@@ -4,13 +4,22 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignInPage } from './SignInPage';
 
-const { signInMock, authInstance } = vi.hoisted(() => ({
+const { signInMock, googlePopupMock, googleRedirectMock, redirectResultMock, authInstance } = vi.hoisted(() => ({
   signInMock: vi.fn(),
+  googlePopupMock: vi.fn(),
+  googleRedirectMock: vi.fn(),
+  redirectResultMock: vi.fn(),
   authInstance: { currentUser: null },
 }));
 
 vi.mock('firebase/auth', () => ({
   signInWithEmailAndPassword: signInMock,
+  GoogleAuthProvider: class {
+    setCustomParameters = vi.fn();
+  },
+  signInWithPopup: googlePopupMock,
+  signInWithRedirect: googleRedirectMock,
+  getRedirectResult: redirectResultMock,
 }));
 
 vi.mock('@/lib/firebase', () => ({
@@ -31,6 +40,10 @@ function renderSignIn() {
 describe('SignInPage', () => {
   beforeEach(() => {
     signInMock.mockReset();
+    googlePopupMock.mockReset();
+    googleRedirectMock.mockReset();
+    redirectResultMock.mockReset();
+    redirectResultMock.mockResolvedValue(null);
   });
 
   it('validates fields before calling Firebase Auth', async () => {
@@ -88,6 +101,36 @@ describe('SignInPage', () => {
     await user.click(screen.getByRole('button', { name: /^sign in$/i }));
 
     expect(await screen.findByText('Family home')).toBeInTheDocument();
+  });
+
+  it('signs in with Google and returns to the safe next path', async () => {
+    googlePopupMock.mockResolvedValue({ user: { uid: 'google-1' } });
+    const user = userEvent.setup();
+    renderSignIn();
+
+    await user.click(screen.getByRole('button', { name: /continue with google/i }));
+
+    expect(await screen.findByText('Settings destination')).toBeInTheDocument();
+    expect(googlePopupMock).toHaveBeenCalledTimes(1);
+    expect(signInMock).not.toHaveBeenCalled();
+  });
+
+  it('shows a friendly message when the Google popup is closed', async () => {
+    googlePopupMock.mockRejectedValue({ code: 'auth/popup-closed-by-user' });
+    const user = userEvent.setup();
+    renderSignIn();
+
+    await user.click(screen.getByRole('button', { name: /continue with google/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/google sign-in was cancelled/i);
+    expect(screen.queryByText('Settings destination')).not.toBeInTheDocument();
+  });
+
+  it('surfaces an error left by a Google redirect sign-in', async () => {
+    redirectResultMock.mockRejectedValue({ code: 'auth/account-exists-with-different-credential' });
+    renderSignIn();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/already exists/i);
   });
 
   it('toggles password visibility without submitting', async () => {

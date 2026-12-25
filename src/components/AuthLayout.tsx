@@ -22,7 +22,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             The people you love, held together in one private place.
           </h2>
           <p className="mt-4 text-pretty text-[0.95rem] leading-relaxed text-white/85">
-            Profiles, relationships, birthdays, documents and expenses — shared with the family you choose, and no one else.
+            Profiles, relationships, birthdays, photos and reminders — shared with the family you choose, and no one else.
           </p>
           <ul className="mt-8 space-y-3 text-sm font-semibold text-white/90">
             <li className="flex items-center gap-3">

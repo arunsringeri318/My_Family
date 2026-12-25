@@ -18,9 +18,15 @@ const AUTH_MESSAGES: Record<string, string> = {
   'auth/invalid-action-code': 'This link is no longer valid or has already been used. Request a new one and try again.',
   'auth/user-token-expired': 'Your session has expired. Sign in again.',
   'auth/requires-recent-login': 'Please sign in again to continue.',
-  'auth/operation-not-allowed': 'Email and password sign-in is not enabled for this Firebase project yet.',
+  'auth/operation-not-allowed': 'This sign-in method is not enabled for this Firebase project yet. Ask the project owner to enable it.',
+  'auth/account-exists-with-different-credential':
+    'An account already exists with this email. Sign in using the method you used before, such as email and password.',
+  'auth/popup-closed-by-user': 'Google sign-in was cancelled. Try again when you’re ready.',
+  'auth/cancelled-popup-request': 'Google sign-in was cancelled. Try again when you’re ready.',
+  'auth/popup-blocked':
+    'Your browser blocked the Google sign-in window. Allow pop-ups for this site, then try again.',
   'auth/unauthorized-domain':
-    'This website is not yet authorized to send sign-in emails. Ask the project owner to add this domain in Firebase Authentication → Settings → Authorized domains.',
+    'This website is not yet authorized for sign-in. Ask the project owner to add this domain in Firebase Authentication → Settings → Authorized domains.',
   'auth/unauthorized-continue-url':
     'This website is not yet authorized for sign-in emails. Ask the project owner to add this domain in Firebase Authentication → Settings → Authorized domains.',
 };

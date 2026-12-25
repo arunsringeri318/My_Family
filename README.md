@@ -4,7 +4,7 @@ A private family space for the people you choose: one shared family per sign-in,
 
 This repository contains **Stage 1** plus the first Spark-compatible **Stage 2** slice:
 
-- Email/password sign-up, sign-in, sign-out, password reset and email verification
+- Google sign-in (“Continue with Google”) alongside email/password sign-up, sign-in, sign-out, password reset and email verification
 - Owner family bootstrap (one family per account)
 - Email-bound, single-use invitations and acceptance
 - Owner / Admin / Member roles, pausing, restoring, removing, re-inviting and ownership transfer
@@ -26,7 +26,7 @@ Still not built: private document uploads and push/browser-notification reminder
 | --- | --- |
 | Source code and CI/CD | GitHub (`arunsringeri318/My_Family`) |
 | Web app hosting | **GitHub Pages** — `https://arunsringeri318.github.io/My_Family/` (deployed by GitHub Actions) |
-| Sign-in and account emails | Firebase Authentication (Email/Password) |
+| Sign-in and account emails | Firebase Authentication (Email/Password and Google) |
 | Database and security rules | Cloud Firestore |
 | Privileged operations | Browser-side Firestore transactions validated by `firestore.rules` |
 | Backend Firebase project | `myfamilysringeri` |
@@ -80,7 +80,7 @@ Firestore rules are not a substitute for backups or server-side secrets, but for
 ### Spark plan notes
 
 - Firestore free-tier quotas (per day, per project): 50,000 document reads, 20,000 writes and 20,000 deletes, plus 1 GiB stored. A small family using My Family stays far below these; a permission-denied transaction does not consume a successful write.
-- Email/Password sign-in and Auth's own verification/reset emails are free on Spark. There is no email provider for invitations, so links are copied and shared manually (see below).
+- Google sign-in, Email/Password sign-in and Auth's own verification/reset emails are free on Spark. There is no email provider for invitations, so links are copied and shared manually (see below).
 - Cloud Storage uploads and Cloud Functions are **not** used. Profile photos are resized in the browser and stored inside the Firestore profile document; larger private document uploads are not implemented yet and would need a storage choice when that milestone begins.
 
 ### Invitations: link sharing, no email provider
@@ -127,7 +127,7 @@ The repository and CI are ready, but nobody can sign in against the live project
 
 1. **Open the project**: <https://console.firebase.google.com/project/myfamilysringeri>. Stay on the **Spark** plan — no upgrade is needed for Stage 1.
 2. **Add a Web app** under Project settings → General → Your apps. Copy the six config values (`apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`, `appId`). `storageBucket` is part of the standard web config even though Stage 1 does not use Storage; no bucket needs to be created.
-3. **Authentication**: Get started → Sign-in method → enable **Email/Password**. Under Settings → Authorized domains add `arunsringeri318.github.io` and make sure `localhost` and `myfamilysringeri.firebaseapp.com` are present.
+3. **Authentication**: Get started → Sign-in method → enable **Email/Password** and **Google** (pick a support email and keep the Firebase-generated Web SDK OAuth client; no secret goes into the repo). Under Settings → Authorized domains add `arunsringeri318.github.io` and make sure `localhost` and `myfamilysringeri.firebaseapp.com` are present.
 4. **Firestore Database**: create a database in production mode (for example in `asia-south1`). Do not hand-create collections; the app creates them through the validated transactions.
 5. **Email templates**: the default Firebase verification and password-reset emails work with `handleCodeInApp: true`; you may customize their wording under Authentication → Templates. No template change is required for the links to return to `/auth/action`.
 6. **API key restrictions** (recommended): in Google Cloud Console → APIs & Services → Credentials → the browser key, restrict it to `arunsringeri318.github.io` and `localhost:5173`. The key is a public identifier, but it should not be usable from arbitrary sites.
