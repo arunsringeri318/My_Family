@@ -19,16 +19,22 @@ import {
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, Spinner } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import { ROLE_LABEL, friendlyEmailName, initialsForName, pluralize } from '@/lib/format';
-import { loadFamilyMembers } from '@/lib/family-data';
+import { formatIsoDate, ROLE_LABEL, friendlyEmailName, initialsForName, pluralize } from '@/lib/format';
+import { buildUpcoming } from '@/lib/calendar';
+import { loadFamilyEvents, loadFamilyMembers } from '@/lib/family-data';
 import { getFirebaseDb } from '@/lib/firebase';
-import { canManageAccess, type FamilyCounts, type FamilyMember } from '@/types/domain';
+import { canManageAccess, type FamilyCounts, type FamilyEvent, type FamilyMember } from '@/types/domain';
 
 function greeting(): string {
   const hour = new Date().getHours();
   if (hour < 12) return 'Good morning';
   if (hour < 17) return 'Good afternoon';
   return 'Good evening';
+}
+
+function todayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
 export function HomePage() {
@@ -42,6 +48,8 @@ export function HomePage() {
 
   const [counts, setCounts] = useState<FamilyCounts | null>(null);
   const [poojaMembers, setPoojaMembers] = useState<FamilyMember[] | null>(null);
+  const [events, setEvents] = useState<FamilyEvent[] | null>(null);
+  const [upcomingError, setUpcomingError] = useState(false);
   const [countsLoading, setCountsLoading] = useState(true);
   const [countsError, setCountsError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -50,10 +58,13 @@ export function HomePage() {
     if (!family) return;
     setCountsLoading(true);
     setCountsError(null);
+    setUpcomingError(false);
     try {
       const db = getFirebaseDb();
       const nowMs = Date.now();
-      const [profilesResult, loginsResult, invitesResult, membersResult] = await Promise.all([
+      // Counts, names and events are fetched independently: a problem loading
+      // one card should not blank the others.
+      const [profilesResult, loginsResult, invitesResult, membersResult, eventsResult] = await Promise.allSettled([
         getCountFromServer(collection(db, 'families', family.id, 'members')),
         getCountFromServer(
           query(collection(db, 'families', family.id, 'directory'), where('status', '==', 'active')),
@@ -69,14 +80,33 @@ export function HomePage() {
             )
           : Promise.resolve(null),
         loadFamilyMembers(family.id),
+        loadFamilyEvents(family.id),
       ]);
-      setPoojaMembers(membersResult);
+
+      if (membersResult.status === 'fulfilled') {
+        setPoojaMembers(membersResult.value);
+      } else {
+        console.error('[home] members query failed', membersResult.reason);
+        setPoojaMembers((current) => current ?? []);
+      }
+      if (eventsResult.status === 'fulfilled') {
+        setEvents(eventsResult.value);
+      } else {
+        console.error('[home] events query failed', eventsResult.reason);
+        setEvents((current) => current ?? []);
+      }
+      setUpcomingError(membersResult.status === 'rejected' || eventsResult.status === 'rejected');
+
+      if (profilesResult.status === 'rejected') throw profilesResult.reason;
+      if (loginsResult.status === 'rejected') throw loginsResult.reason;
+      if (invitesResult.status === 'rejected') throw invitesResult.reason;
+      const invitesResultValue = invitesResult.value;
 
       // Pending invitations are derived from the recent list so no extra
       // composite index (or privileged read for plain members) is required.
       let pendingInvitations = 0;
-      if (invitesResult) {
-        pendingInvitations = invitesResult.docs.filter((snapshot) => {
+      if (invitesResultValue) {
+        pendingInvitations = invitesResultValue.docs.filter((snapshot) => {
           if (snapshot.get('acceptedAt') != null || snapshot.get('revokedAt') != null) return false;
           const expiresAt: unknown = snapshot.get('expiresAt');
           const expiresMs =
@@ -88,8 +118,8 @@ export function HomePage() {
       }
 
       setCounts({
-        profiles: profilesResult.data().count,
-        logins: loginsResult.data().count,
+        profiles: profilesResult.value.data().count,
+        logins: loginsResult.value.data().count,
         pendingInvitations,
       });
     } catch (error) {
@@ -110,6 +140,9 @@ export function HomePage() {
 
   const firstName = friendlyEmailName(user?.email);
   const inviteHref = '/settings/access?invite=1';
+  const today = todayIso();
+  const upcoming = buildUpcoming(poojaMembers ?? [], events ?? []).slice(0, 4);
+  const upcomingLoading = countsLoading && poojaMembers === null && events === null;
 
   return (
     <div className="space-y-6">
@@ -129,10 +162,10 @@ export function HomePage() {
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               {family.name} · Private family space
             </div>
-            <h1 className="text-balance text-[1.75rem] leading-tight font-extrabold tracking-tight sm:text-4xl">
+            <h1 className="text-balance text-3xl leading-tight font-extrabold tracking-tight sm:text-4xl">
               {greeting()}, {firstName}.
             </h1>
-            <p className="mt-3 max-w-xl text-pretty text-sm leading-relaxed text-white/85 sm:text-[0.95rem]">
+            <p className="mt-3 max-w-xl text-pretty text-sm leading-relaxed text-white/85 sm:text-base">
               This is your family’s own corner of the internet — set up, private, and ready for the people who matter.
             </p>
           </div>
@@ -441,34 +474,126 @@ export function HomePage() {
             )}
           </Card>
 
-          <Card>
-            <div className="flex items-center justify-between px-5 pt-5">
-              <PageHeader eyebrow="Calendar" title="Coming up" />
-              <CalendarHeart className="h-5 w-5 text-brand" aria-hidden="true" />
+          <Card className="overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2 sm:px-5 sm:pt-5">
+              <div className="min-w-0">
+                <p className="text-[0.7rem] font-extrabold tracking-[0.18em] text-brand uppercase">Calendar</p>
+                <h2 className="mt-1 text-xl font-extrabold tracking-tight text-ink">Coming up</h2>
+              </div>
+              <Link
+                to="/calendar"
+                aria-label="Open calendar"
+                title="Open calendar"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-strong transition-colors hover:brightness-95"
+              >
+                <CalendarHeart className="h-4 w-4" aria-hidden="true" />
+              </Link>
             </div>
-            <EmptyState
-              icon={CalendarHeart}
-              title="Family calendar"
-              description="Upcoming birthdays from profiles, yearly anniversaries and custom family events are gathered in Calendar. Family to-dos live in Reminders."
-              action={
-                <div className="flex flex-wrap justify-center gap-2">
+            {upcomingLoading ? (
+              <div className="flex items-center justify-center gap-2 px-5 py-6 text-sm font-semibold text-muted">
+                <Spinner className="h-4 w-4" />
+                Loading upcoming dates…
+              </div>
+            ) : upcoming.length === 0 && upcomingError ? (
+              <EmptyState
+                icon={CalendarHeart}
+                title="Upcoming dates could not be loaded"
+                description="Check your connection and try refreshing the calendar."
+                compact
+                action={
                   <Link
                     to="/calendar"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-brand-soft px-4 text-sm font-extrabold text-brand-strong transition-colors hover:brightness-95"
+                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-2xl bg-brand-soft px-4 text-sm font-extrabold text-brand-strong transition-colors hover:brightness-95"
                   >
                     <CalendarHeart className="h-4 w-4" aria-hidden="true" />
                     Open Calendar
                   </Link>
+                }
+              />
+            ) : upcoming.length === 0 ? (
+              <EmptyState
+                icon={CalendarHeart}
+                title="No upcoming dates yet"
+                description="Birthdays from profiles, yearly anniversaries and custom family events will appear here once added."
+                compact
+                action={
+                  <Link
+                    to="/calendar"
+                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-2xl bg-brand-soft px-4 text-sm font-extrabold text-brand-strong transition-colors hover:brightness-95"
+                  >
+                    <CalendarHeart className="h-4 w-4" aria-hidden="true" />
+                    Open Calendar
+                  </Link>
+                }
+              />
+            ) : (
+              <>
+                <ul className="divide-y divide-line px-4 sm:px-5">
+                  {upcoming.map((item) => {
+                    const badgeTone =
+                      item.kind === 'birthday' ? 'brand' : item.kind === 'anniversary' ? 'accent' : 'neutral';
+                    const dotTone =
+                      item.kind === 'birthday' ? 'bg-brand' : item.kind === 'anniversary' ? 'bg-accent' : 'bg-muted';
+                    const detail =
+                      item.kind === 'birthday'
+                        ? item.years !== null && item.years > 0
+                          ? `Turns ${item.years}`
+                          : item.subtitle
+                        : item.kind === 'anniversary'
+                          ? item.years !== null && item.years > 0
+                            ? `${pluralize(item.years, 'year')}`
+                            : item.subtitle
+                          : item.subtitle;
+                    return (
+                      <li key={item.key} className="flex items-center gap-2.5 py-2.5">
+                        <div className="flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl bg-surface-2 text-center">
+                          <span className="text-[0.58rem] leading-none font-extrabold tracking-wide text-muted uppercase">
+                            {formatIsoDate(item.nextDate, { month: 'short' })}
+                          </span>
+                          <span className="mt-0.5 text-xs leading-none font-extrabold text-ink">
+                            {formatIsoDate(item.nextDate, { day: 'numeric' })}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm leading-tight font-extrabold text-ink">{item.title}</p>
+                          <p className="mt-0.5 flex items-center gap-1.5 truncate text-[0.7rem] leading-snug font-semibold text-muted">
+                            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotTone}`} aria-hidden="true" />
+                            {detail}
+                            {item.nextDate === today ? ' · Today' : ''}
+                          </p>
+                        </div>
+                        <span className="hidden shrink-0 sm:block">
+                          <Badge tone={badgeTone} compact>
+                            {item.subtitle}
+                          </Badge>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5 sm:px-5">
+                  <Link
+                    to="/calendar"
+                    className="inline-flex items-center gap-1.5 rounded-lg text-xs font-extrabold text-brand-strong underline-offset-4 hover:underline"
+                  >
+                    Open full calendar
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
                   <Link
                     to="/reminders"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-line-strong bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
+                    className="inline-flex items-center gap-1.5 rounded-lg text-xs font-bold text-muted underline-offset-4 hover:text-ink hover:underline"
                   >
-                    <BellRing className="h-4 w-4" aria-hidden="true" />
-                    Open Reminders
+                    <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
+                    Reminders
                   </Link>
                 </div>
-              }
-            />
+                {upcomingError && (
+                  <p className="border-t border-line px-4 py-2 text-[0.68rem] text-muted sm:px-5">
+                    Some upcoming dates could not be refreshed. Pull refresh or try again later.
+                  </p>
+                )}
+              </>
+            )}
           </Card>
 
           <Card className="p-5 sm:p-6">

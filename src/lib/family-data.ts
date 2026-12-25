@@ -15,6 +15,7 @@ import { AppError } from '../shared/errors';
 import {
   RELATIONSHIP_TYPES,
   validateFamilyEventInput,
+  validateGrowthEntryInput,
   validateMemberInput,
   validateRelationshipInput,
   validateReminderInput,
@@ -26,6 +27,7 @@ import type {
   FamilyMember,
   FamilyRelationship,
   FamilyReminder,
+  GrowthEntry,
   RelationshipType,
 } from '@/types/domain';
 import type { BloodGroup, CustomField, Gender } from '../shared/validation';
@@ -134,6 +136,26 @@ function reminderFromDoc(id: string, data: DocumentData): FamilyReminder {
     time: stringOrNull(data.time),
     notes: stringOrNull(data.notes),
     done: data.done === true,
+    createdBy: typeof data.createdBy === 'string' ? data.createdBy : '',
+    updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : '',
+    createdAt: timestampToIso(data.createdAt),
+    updatedAt: timestampToIso(data.updatedAt),
+  };
+}
+
+function numberOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function growthEntryFromDoc(id: string, data: DocumentData): GrowthEntry {
+  return {
+    id,
+    infantName: typeof data.infantName === 'string' ? data.infantName : '',
+    date: typeof data.date === 'string' ? data.date : '',
+    weightKg: numberOrNull(data.weightKg),
+    heightCm: numberOrNull(data.heightCm),
+    customFields: customFieldsFromDoc(data.customFields),
+    notes: stringOrNull(data.notes),
     createdBy: typeof data.createdBy === 'string' ? data.createdBy : '',
     updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : '',
     createdAt: timestampToIso(data.createdAt),
@@ -301,4 +323,46 @@ export async function deleteFamilyReminder(familyId: string, reminderId: string)
   currentUid();
   const db = getFirebaseDb();
   await deleteDoc(doc(db, 'families', familyId, 'reminders', reminderId));
+}
+
+export async function loadFamilyGrowthEntries(familyId: string): Promise<GrowthEntry[]> {
+  const db = getFirebaseDb();
+  const snapshot = await getDocs(
+    query(familyCollection(db, familyId, 'growthEntries'), orderBy('date', 'desc')),
+  );
+  return snapshot.docs.map((item) => growthEntryFromDoc(item.id, item.data()));
+}
+
+export async function createFamilyGrowthEntry(familyId: string, input: unknown): Promise<string> {
+  const parsed = validateGrowthEntryInput(input);
+  if (!parsed.ok) throw new AppError(400, 'invalid_request', parsed.error);
+  const uid = currentUid();
+  const db = getFirebaseDb();
+  const created = await addDoc(familyCollection(db, familyId, 'growthEntries'), {
+    familyId,
+    ...parsed.value,
+    createdBy: uid,
+    updatedBy: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return created.id;
+}
+
+export async function updateFamilyGrowthEntry(familyId: string, entryId: string, input: unknown): Promise<void> {
+  const parsed = validateGrowthEntryInput(input);
+  if (!parsed.ok) throw new AppError(400, 'invalid_request', parsed.error);
+  const uid = currentUid();
+  const db = getFirebaseDb();
+  await updateDoc(doc(db, 'families', familyId, 'growthEntries', entryId), {
+    ...parsed.value,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function deleteFamilyGrowthEntry(familyId: string, entryId: string): Promise<void> {
+  currentUid();
+  const db = getFirebaseDb();
+  await deleteDoc(doc(db, 'families', familyId, 'growthEntries', entryId));
 }

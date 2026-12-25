@@ -21,7 +21,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           <h2 className="text-balance text-3xl leading-[1.15] font-extrabold tracking-tight xl:text-4xl">
             The people you love, held together in one private place.
           </h2>
-          <p className="mt-4 text-pretty text-[0.95rem] leading-relaxed text-white/85">
+          <p className="mt-4 text-pretty text-base leading-relaxed text-white/85">
             Profiles, relationships, birthdays, photos and reminders — shared with the family you choose, and no one else.
           </p>
           <ul className="mt-8 space-y-3 text-sm font-semibold text-white/90">
@@ -75,7 +75,7 @@ export function AuthCard({
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand-strong">
           <Icon className="h-5.5 w-5.5" aria-hidden="true" />
         </div>
-        <h1 className="text-balance text-2xl font-extrabold tracking-tight text-ink sm:text-[1.7rem]">{title}</h1>
+        <h1 className="text-balance text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">{title}</h1>
         {description && <p className="mt-2 text-pretty text-sm leading-relaxed text-muted">{description}</p>}
       </div>
       {children}

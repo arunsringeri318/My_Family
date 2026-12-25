@@ -27,7 +27,7 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
 const BUTTON_SIZES: Record<ButtonSize, string> = {
   sm: 'min-h-9 rounded-xl px-3 py-1.5 text-xs',
   md: 'min-h-11 rounded-2xl px-4 py-2.5 text-sm',
-  lg: 'min-h-12 rounded-2xl px-5 py-3 text-[0.95rem]',
+  lg: 'min-h-12 rounded-2xl px-5 py-3 text-base',
 };
 
 export interface ButtonProps extends ComponentProps<'button'> {
@@ -103,15 +103,23 @@ export function Badge({
   tone = 'neutral',
   children,
   className,
+  compact = false,
+  normalCase = false,
 }: {
   tone?: BadgeTone;
   children: ReactNode;
   className?: string;
+  /** Tighter padding for dense cards and calendar rows. */
+  compact?: boolean;
+  /** Keep original casing (for example “Weight 4.2 kg”). */
+  normalCase?: boolean;
 }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.68rem] font-extrabold tracking-wide uppercase',
+        'inline-flex items-center gap-1 rounded-full text-[0.68rem] font-extrabold tracking-wide',
+        compact ? 'px-2 py-0.5' : 'px-2.5 py-1',
+        normalCase ? 'normal-case' : 'uppercase',
         BADGE_TONES[tone],
         className,
       )}
@@ -197,7 +205,7 @@ export function Field({
 }
 
 const CONTROL_CLASSES =
-  'w-full rounded-2xl border border-line-strong bg-surface px-4 py-3 text-[0.95rem] font-medium text-ink placeholder:font-normal placeholder:text-muted/70 transition-colors hover:border-brand/40 focus:border-brand focus:ring-4 focus:ring-brand/10 focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-muted aria-[invalid=true]:border-danger aria-[invalid=true]:ring-danger/10';
+  'w-full rounded-2xl border border-line-strong bg-surface px-4 py-3 text-base font-medium text-ink placeholder:font-normal placeholder:text-muted/70 transition-colors hover:border-brand/40 focus:border-brand focus:ring-4 focus:ring-brand/10 focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-muted aria-[invalid=true]:border-danger aria-[invalid=true]:ring-danger/10';
 
 export function Input({ className, ...props }: ComponentProps<'input'>) {
   return <input className={cn(CONTROL_CLASSES, 'min-h-12', className)} {...props} />;
@@ -253,7 +261,7 @@ export function PageHeader({
       <div className="min-w-0">
         {eyebrow && <p className="mb-1.5 text-[0.7rem] font-extrabold tracking-[0.18em] text-brand uppercase">{eyebrow}</p>}
         <h1 className="text-balance text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">{title}</h1>
-        {description && <p className="mt-2 max-w-2xl text-pretty text-sm leading-relaxed text-muted sm:text-[0.95rem]">{description}</p>}
+        {description && <p className="mt-2 max-w-2xl text-pretty text-sm leading-relaxed text-muted sm:text-base">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
@@ -266,15 +274,24 @@ export function EmptyState({
   description,
   action,
   className,
+  compact = false,
 }: {
   icon: LucideIcon;
   title: string;
   description: string;
   action?: ReactNode;
   className?: string;
+  /** Less vertical padding when the empty state sits inside a compact card. */
+  compact?: boolean;
 }) {
   return (
-    <div className={cn('flex flex-col items-center px-5 py-10 text-center', className)}>
+    <div
+      className={cn(
+        'flex flex-col items-center text-center',
+        compact ? 'px-3 py-6' : 'px-5 py-10',
+        className,
+      )}
+    >
       <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-soft text-brand-strong">
         <Icon className="h-6 w-6" aria-hidden="true" />
       </div>

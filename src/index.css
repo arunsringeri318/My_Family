@@ -84,6 +84,19 @@
   --shadow-float: var(--shadow-float);
 }
 
+/* Slightly smaller typography across the app (roughly 2–4px below the
+   Tailwind defaults) while keeping spacing, controls and breakpoints stable. */
+@theme {
+  --text-xs: 0.625rem;
+  --text-sm: 0.75rem;
+  --text-base: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.125rem;
+  --text-2xl: 1.375rem;
+  --text-3xl: 1.6875rem;
+  --text-4xl: 2rem;
+}
+
 @layer base {
   * {
     border-color: var(--line);

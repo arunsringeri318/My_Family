@@ -148,14 +148,16 @@ export function AppShell() {
           </div>
         </header>
 
-        <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-28 sm:px-6 sm:pt-8 lg:px-10 lg:pt-10 lg:pb-12">
+        <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-28 sm:px-6 sm:pt-7 sm:pb-32 lg:px-10 lg:pt-9 lg:pb-12">
           <Outlet />
         </main>
 
-        {/* Mobile bottom navigation */}
+        {/* Mobile bottom navigation. It is fixed to the viewport with an opaque
+            background (no backdrop filter) so it stays visible on every tab and
+            at every scroll position while the routed page changes inside main. */}
         <nav
           aria-label="Primary"
-          className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line/80 bg-surface/95 px-2 pt-1.5 shadow-[0_-8px_30px_-18px_rgb(61_36_18/0.35)] backdrop-blur-xl lg:hidden"
+          className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line/80 bg-surface px-2 pt-1.5 shadow-[0_-8px_30px_-18px_rgb(61_36_18/0.35)] lg:hidden"
         >
           <div className="mx-auto grid max-w-lg grid-cols-6">
             {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (

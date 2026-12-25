@@ -59,7 +59,6 @@ export interface Actor {
 export interface FamilySummary {
   id: string;
   name: string;
-  currencyCode: string;
   adultAgeThreshold: number;
 }
 
@@ -82,7 +81,6 @@ export interface InviteOptions {
   appBaseUrl?: string;
 }
 
-const DEFAULT_CURRENCY = 'INR';
 const DEFAULT_ADULT_AGE = 18;
 const INVITATIONS = 'invitations';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -182,7 +180,6 @@ export async function bootstrapFamily(db: Firestore, actor: Actor, familyName: s
 
       transaction.set(newFamilyRef, {
         name,
-        currencyCode: DEFAULT_CURRENCY,
         adultAgeThreshold: DEFAULT_ADULT_AGE,
         ownerId: caller.uid,
         createdBy: caller.uid,
@@ -215,7 +212,6 @@ export async function bootstrapFamily(db: Firestore, actor: Actor, familyName: s
       return {
         id: familyId,
         name,
-        currencyCode: DEFAULT_CURRENCY,
         adultAgeThreshold: DEFAULT_ADULT_AGE,
       };
     });

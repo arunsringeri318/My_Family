@@ -113,6 +113,12 @@ export const EVENT_TITLE_MAX = 80;
 export const EVENT_NOTES_MAX = 500;
 export const REMINDER_TITLE_MAX = 80;
 export const REMINDER_NOTES_MAX = 500;
+export const GROWTH_INFANT_NAME_MAX = 60;
+export const GROWTH_NOTES_MAX = 500;
+export const GROWTH_WEIGHT_MIN_KG = 0.1;
+export const GROWTH_WEIGHT_MAX_KG = 100;
+export const GROWTH_HEIGHT_MIN_CM = 10;
+export const GROWTH_HEIGHT_MAX_CM = 250;
 
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
 export type BloodGroup = (typeof BLOOD_GROUPS)[number];
@@ -246,6 +252,15 @@ export interface ReminderInput {
   notes: string | null;
 }
 
+export interface GrowthEntryInput {
+  infantName: string;
+  date: string;
+  weightKg: number | null;
+  heightCm: number | null;
+  customFields: CustomField[];
+  notes: string | null;
+}
+
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const PHONE_PATTERN = /^[0-9+()\-.\s]{3,30}$/;
 
@@ -290,6 +305,38 @@ const PASSPORT_PATTERN = /^[A-Z0-9]{6,12}$/;
 const DRIVING_LICENCE_PATTERN = /^[A-Z0-9][A-Z0-9 /-]{3,29}$/;
 const VOTER_ID_PATTERN = /^[A-Z0-9]{6,20}$/;
 const PHOTO_DATA_URL_PATTERN = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+
+function parseCustomFields(rawCustom: unknown): ValidationResult<CustomField[]> {
+  const customFields: CustomField[] = [];
+  if (rawCustom !== undefined && rawCustom !== null) {
+    if (!Array.isArray(rawCustom)) return { ok: false, error: 'Custom fields must be a list.' };
+    if (rawCustom.length > CUSTOM_FIELDS_MAX) {
+      return { ok: false, error: `Add up to ${CUSTOM_FIELDS_MAX} custom fields.` };
+    }
+    const seenLabels = new Set<string>();
+    for (const entry of rawCustom) {
+      if (typeof entry !== 'object' || entry === null) {
+        return { ok: false, error: 'Each custom field needs a label and a value.' };
+      }
+      const item = entry as Record<string, unknown>;
+      const label = typeof item.label === 'string' ? item.label.trim().replace(/\s+/g, ' ') : '';
+      const value = typeof item.value === 'string' ? item.value.trim() : '';
+      if (!label && !value) continue;
+      if (!label || !value) return { ok: false, error: 'Each custom field needs both a label and a value.' };
+      if (label.length > CUSTOM_FIELD_LABEL_MAX) {
+        return { ok: false, error: `Use ${CUSTOM_FIELD_LABEL_MAX} characters or fewer for a custom field label.` };
+      }
+      if (value.length > CUSTOM_FIELD_VALUE_MAX) {
+        return { ok: false, error: `Use ${CUSTOM_FIELD_VALUE_MAX} characters or fewer for a custom field value.` };
+      }
+      const key = label.toLowerCase();
+      if (seenLabels.has(key)) return { ok: false, error: `The custom field “${label}” is duplicated.` };
+      seenLabels.add(key);
+      customFields.push({ label, value });
+    }
+  }
+  return { ok: true, value: customFields };
+}
 
 export function validateMemberInput(input: unknown): ValidationResult<MemberInput> {
   if (typeof input !== 'object' || input === null) {
@@ -447,35 +494,9 @@ export function validateMemberInput(input: unknown): ValidationResult<MemberInpu
     return { ok: false, error: 'Profile photo must be a JPEG, PNG or WebP image.' };
   }
 
-  const rawCustom = record.customFields;
-  const customFields: CustomField[] = [];
-  if (rawCustom !== undefined && rawCustom !== null) {
-    if (!Array.isArray(rawCustom)) return { ok: false, error: 'Custom fields must be a list.' };
-    if (rawCustom.length > CUSTOM_FIELDS_MAX) {
-      return { ok: false, error: `Add up to ${CUSTOM_FIELDS_MAX} custom fields.` };
-    }
-    const seenLabels = new Set<string>();
-    for (const entry of rawCustom) {
-      if (typeof entry !== 'object' || entry === null) {
-        return { ok: false, error: 'Each custom field needs a label and a value.' };
-      }
-      const item = entry as Record<string, unknown>;
-      const label = typeof item.label === 'string' ? item.label.trim().replace(/\s+/g, ' ') : '';
-      const value = typeof item.value === 'string' ? item.value.trim() : '';
-      if (!label && !value) continue;
-      if (!label || !value) return { ok: false, error: 'Each custom field needs both a label and a value.' };
-      if (label.length > CUSTOM_FIELD_LABEL_MAX) {
-        return { ok: false, error: `Use ${CUSTOM_FIELD_LABEL_MAX} characters or fewer for a custom field label.` };
-      }
-      if (value.length > CUSTOM_FIELD_VALUE_MAX) {
-        return { ok: false, error: `Use ${CUSTOM_FIELD_VALUE_MAX} characters or fewer for a custom field value.` };
-      }
-      const key = label.toLowerCase();
-      if (seenLabels.has(key)) return { ok: false, error: `The custom field “${label}” is duplicated.` };
-      seenLabels.add(key);
-      customFields.push({ label, value });
-    }
-  }
+  const customFieldsResult = parseCustomFields(record.customFields);
+  if (!customFieldsResult.ok) return customFieldsResult;
+  const customFields = customFieldsResult.value;
 
   const notes = cleanText(record.notes, MEMBER_NOTES_MAX);
   if (notes === 'too-long') return { ok: false, error: `Use ${MEMBER_NOTES_MAX} characters or fewer for notes.` };
@@ -577,4 +598,86 @@ export function validateReminderInput(input: unknown): ValidationResult<Reminder
   if (notes === 'too-long') return { ok: false, error: `Use ${REMINDER_NOTES_MAX} characters or fewer for notes.` };
 
   return { ok: true, value: { title, date, time, notes } };
+}
+
+
+function optionalGrowthMeasurement(
+  value: unknown,
+  label: 'weight' | 'height',
+  min: number,
+  max: number,
+  unit: string,
+): ValidationResult<number | null> {
+  if (value === undefined || value === null) return { ok: true, value: null };
+  let numeric: number;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return { ok: true, value: null };
+    numeric = Number(trimmed);
+  } else if (typeof value === 'number') {
+    numeric = value;
+  } else {
+    return { ok: false, error: `Enter a ${label} between ${min} and ${max} ${unit}.` };
+  }
+  if (!Number.isFinite(numeric) || numeric < min || numeric > max) {
+    return { ok: false, error: `Enter a ${label} between ${min} and ${max} ${unit}.` };
+  }
+  return { ok: true, value: Math.round(numeric * 100) / 100 };
+}
+
+export function validateGrowthEntryInput(input: unknown): ValidationResult<GrowthEntryInput> {
+  if (typeof input !== 'object' || input === null) {
+    return { ok: false, error: 'Invalid growth measurement details.' };
+  }
+  const record = input as Record<string, unknown>;
+  const infantName = typeof record.infantName === 'string' ? record.infantName.trim().replace(/\s+/g, ' ') : '';
+  if (!infantName) return { ok: false, error: 'Enter the infant’s name.' };
+  if (infantName.length > GROWTH_INFANT_NAME_MAX) {
+    return { ok: false, error: `Use ${GROWTH_INFANT_NAME_MAX} characters or fewer for the infant’s name.` };
+  }
+
+  const date = typeof record.date === 'string' ? record.date.trim() : '';
+  if (!isValidIsoDate(date)) return { ok: false, error: 'Enter a real measurement date.' };
+
+  const weight = optionalGrowthMeasurement(
+    record.weightKg,
+    'weight',
+    GROWTH_WEIGHT_MIN_KG,
+    GROWTH_WEIGHT_MAX_KG,
+    'kg',
+  );
+  if (!weight.ok) return weight;
+  const height = optionalGrowthMeasurement(
+    record.heightCm,
+    'height',
+    GROWTH_HEIGHT_MIN_CM,
+    GROWTH_HEIGHT_MAX_CM,
+    'cm',
+  );
+  if (!height.ok) return height;
+
+  const customFieldsResult = parseCustomFields(record.customFields);
+  if (!customFieldsResult.ok) return customFieldsResult;
+  const customFields = customFieldsResult.value;
+
+  if (weight.value === null && height.value === null && customFields.length === 0) {
+    return { ok: false, error: 'Add a weight, height or at least one custom measurement.' };
+  }
+
+  const notes = cleanText(record.notes, GROWTH_NOTES_MAX);
+  if (notes === 'too-long') {
+    return { ok: false, error: `Use ${GROWTH_NOTES_MAX} characters or fewer for notes.` };
+  }
+
+  return {
+    ok: true,
+    value: {
+      infantName,
+      date,
+      weightKg: weight.value,
+      heightCm: height.value,
+      customFields,
+      notes,
+    },
+  };
 }

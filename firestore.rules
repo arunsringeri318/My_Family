@@ -10,6 +10,7 @@ rules_version = '2';
 //   families/{familyId}/relationships/{id}       parent / spouse / sibling links between profiles
 //   families/{familyId}/events/{eventId}         anniversaries and custom calendar events
 //   families/{familyId}/reminders/{reminderId}   family to-do reminders with optional due time
+//   families/{familyId}/growthEntries/{entryId} infant growth weight/height measurements
 //   invitations/{invitationId}                   email-bound single-use invitations
 //
 // The app has no Cloud Functions, so these rules are the authority for every
@@ -246,6 +247,22 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function validGrowthEntryData(data, familyId, uid) {
+      return data.familyId == familyId
+        && data.infantName is string
+        && data.infantName.size() >= 1
+        && data.infantName.size() <= 60
+        && validIsoDate(data.date)
+        && (data.weightKg == null || (data.weightKg is number && data.weightKg >= 0.1 && data.weightKg <= 100))
+        && (data.heightCm == null || (data.heightCm is number && data.heightCm >= 10 && data.heightCm <= 250))
+        && data.customFields is list
+        && data.customFields.size() <= 8
+        && (data.weightKg != null || data.heightCm != null || data.customFields.size() > 0)
+        && validOptionalText(data.notes, 500)
+        && data.updatedBy == uid
+        && data.updatedAt == request.time;
+    }
+
     // One login -> one membership. The browser may only create its own
     // membership as either the bootstrap Owner (with a new family) or by
     // accepting a valid invitation; managers may change role/status and the
@@ -414,14 +431,12 @@ service cloud.firestore {
       allow create: if verified()
         && request.auth.uid == request.resource.data.createdBy
         && hasKeys(request.resource.data, [
-          'name', 'currencyCode', 'adultAgeThreshold', 'ownerId',
+          'name', 'adultAgeThreshold', 'ownerId',
           'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'deletedAt'
         ])
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 1
         && request.resource.data.name.size() <= 80
-        && request.resource.data.currencyCode is string
-        && request.resource.data.currencyCode.matches('^[A-Z]{3}$')
         && request.resource.data.adultAgeThreshold is int
         && request.resource.data.adultAgeThreshold >= 1
         && request.resource.data.adultAgeThreshold <= 120
@@ -445,13 +460,11 @@ service cloud.firestore {
         // (ids, ownership, audit creation fields, soft-delete marker) can change.
         (isManager(familyId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'name', 'currencyCode', 'adultAgeThreshold', 'updatedAt', 'updatedBy'
+            'name', 'adultAgeThreshold', 'updatedAt', 'updatedBy'
           ])
           && request.resource.data.name is string
           && request.resource.data.name.size() >= 1
           && request.resource.data.name.size() <= 80
-          && request.resource.data.currencyCode is string
-          && request.resource.data.currencyCode.matches('^[A-Z]{3}$')
           && request.resource.data.adultAgeThreshold is int
           && request.resource.data.adultAgeThreshold >= 1
           && request.resource.data.adultAgeThreshold <= 120
@@ -627,6 +640,38 @@ service cloud.firestore {
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.createdAt == resource.data.createdAt
         && validReminderData(request.resource.data, familyId, request.auth.uid);
+
+      allow delete: if verified()
+        && isActiveMember(familyId)
+        && (resource.data.createdBy == request.auth.uid || isManager(familyId));
+    }
+
+    // Infant growth tracker: each entry stores one measurement for an infant.
+    // Active family members can add or edit entries; only the creator or a
+    // manager can delete one.
+    match /families/{familyId}/growthEntries/{entryId} {
+      allow get, list: if isActiveMember(familyId);
+
+      allow create: if verified()
+        && isActiveMember(familyId)
+        && hasKeys(request.resource.data, [
+          'familyId', 'infantName', 'date', 'weightKg', 'heightCm', 'customFields', 'notes',
+          'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && validGrowthEntryData(request.resource.data, familyId, request.auth.uid);
+
+      allow update: if verified()
+        && isActiveMember(familyId)
+        && resource.data.familyId == familyId
+        && hasKeys(request.resource.data, [
+          'familyId', 'infantName', 'date', 'weightKg', 'heightCm', 'customFields', 'notes',
+          'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validGrowthEntryData(request.resource.data, familyId, request.auth.uid);
 
       allow delete: if verified()
         && isActiveMember(familyId)

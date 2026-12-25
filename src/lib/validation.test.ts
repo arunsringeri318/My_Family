@@ -269,3 +269,94 @@ describe('reminder input validation', () => {
     expect(validateReminderInput(null).ok).toBe(false);
   });
 });
+
+describe('infant growth entry validation', () => {
+  it('normalizes names, parses numeric measurements and custom fields', async () => {
+    const { validateGrowthEntryInput } = await import('./validation');
+    expect(
+      validateGrowthEntryInput({
+        infantName: '  Aarav   Rao ',
+        date: ' 2026-12-01 ',
+        weightKg: ' 4.256 ',
+        heightCm: '54.5',
+        notes: '  Six-week check-up ',
+        customFields: [{ label: ' Head circumference ', value: ' 38 cm ' }],
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        infantName: 'Aarav Rao',
+        date: '2026-12-01',
+        weightKg: 4.26,
+        heightCm: 54.5,
+        notes: 'Six-week check-up',
+        customFields: [{ label: 'Head circumference', value: '38 cm' }],
+      },
+    });
+
+    expect(
+      validateGrowthEntryInput({
+        infantName: 'Diya',
+        date: '2026-12-02',
+        weightKg: '',
+        heightCm: '',
+        customFields: [{ label: 'Feeding', value: '90 ml' }],
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        infantName: 'Diya',
+        date: '2026-12-02',
+        weightKg: null,
+        heightCm: null,
+        notes: null,
+        customFields: [{ label: 'Feeding', value: '90 ml' }],
+      },
+    });
+
+    expect(
+      validateGrowthEntryInput({ infantName: 'Diya', date: '2026-12-02', weightKg: 4.6, heightCm: null }),
+    ).toEqual({
+      ok: true,
+      value: {
+        infantName: 'Diya',
+        date: '2026-12-02',
+        weightKg: 4.6,
+        heightCm: null,
+        notes: null,
+        customFields: [],
+      },
+    });
+  });
+
+  it('rejects missing names, bad dates, out-of-range measurements and empty entries', async () => {
+    const { validateGrowthEntryInput } = await import('./validation');
+    const base = { infantName: 'Aarav', date: '2026-12-01', weightKg: 4.2, heightCm: 54 };
+    expect(validateGrowthEntryInput({ ...base, infantName: '   ' }).ok).toBe(false);
+    expect(validateGrowthEntryInput({ ...base, infantName: 'A'.repeat(61) }).ok).toBe(false);
+    expect(validateGrowthEntryInput({ ...base, date: '2026-02-30' }).ok).toBe(false);
+    expect(validateGrowthEntryInput({ ...base, weightKg: 0 }).ok).toBe(false);
+    expect(validateGrowthEntryInput({ ...base, weightKg: 101 }).ok).toBe(false);
+    expect(validateGrowthEntryInput({ ...base, weightKg: 'abc' }).ok).toBe(false);
+    expect(validateGrowthEntryInput({ ...base, heightCm: 9 }).ok).toBe(false);
+    expect(validateGrowthEntryInput({ ...base, heightCm: 251 }).ok).toBe(false);
+    expect(validateGrowthEntryInput({ ...base, weightKg: null, heightCm: null }).ok).toBe(false);
+    expect(validateGrowthEntryInput({ ...base, notes: 'x'.repeat(501) }).ok).toBe(false);
+    expect(
+      validateGrowthEntryInput({
+        ...base,
+        customFields: [
+          { label: 'Teeth', value: '2' },
+          { label: ' teeth ', value: '3' },
+        ],
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateGrowthEntryInput({
+        ...base,
+        customFields: Array.from({ length: 9 }, (_, index) => ({ label: `Field ${index}`, value: 'Value' })),
+      }).ok,
+    ).toBe(false);
+    expect(validateGrowthEntryInput(null).ok).toBe(false);
+  });
+});

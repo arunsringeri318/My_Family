@@ -176,7 +176,6 @@ describe('bootstrapFamily', () => {
 
     const family = await actions.bootstrapFamily(owner.db, owner.actor(), '  Our   Family  ');
     expect(family.name).toBe('Our Family');
-    expect(family.currencyCode).toBe('INR');
     expect(family.adultAgeThreshold).toBe(18);
 
     const membership = await familyMembership(owner, owner.actor().uid);
@@ -426,7 +425,7 @@ describe('invitations, roles and ownership transfer', () => {
 });
 
 describe('Stage 2 family data flows', () => {
-  it('lets an active member create profiles, relationships and calendar events under the rules', async () => {
+  it('lets an active member create profiles, relationships, events, reminders and growth entries under the rules', async () => {
     const owner = makeClient();
     await signUpVerified(owner, 'owner@example.test');
     const family = await actions.bootstrapFamily(owner.db, owner.actor(), 'Our Family');
@@ -508,21 +507,40 @@ describe('Stage 2 family data flows', () => {
     });
     await updateDoc(reminderRef, { done: true, updatedBy: uid, updatedAt: serverTimestamp() });
 
-    const [membersSnap, relationshipsSnap, eventsSnap, remindersSnap] = await Promise.all([
+    const growthRef = await addDoc(collection(owner.db, 'families', family.id, 'growthEntries'), {
+      familyId: family.id,
+      infantName: 'Aarav',
+      date: '2026-12-01',
+      weightKg: 4.25,
+      heightCm: 54.5,
+      customFields: [{ label: 'Head circumference', value: '38 cm' }],
+      notes: null,
+      createdBy: uid,
+      updatedBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await updateDoc(growthRef, { weightKg: 4.5, updatedBy: uid, updatedAt: serverTimestamp() });
+
+    const [membersSnap, relationshipsSnap, eventsSnap, remindersSnap, growthSnap] = await Promise.all([
       getDocs(collection(owner.db, 'families', family.id, 'members')),
       getDocs(collection(owner.db, 'families', family.id, 'relationships')),
       getDocs(collection(owner.db, 'families', family.id, 'events')),
       getDocs(collection(owner.db, 'families', family.id, 'reminders')),
+      getDocs(collection(owner.db, 'families', family.id, 'growthEntries')),
     ]);
     expect(membersSnap.size).toBe(2);
     expect(relationshipsSnap.size).toBe(1);
     expect(eventsSnap.size).toBe(1);
     expect(remindersSnap.size).toBe(1);
+    expect(growthSnap.size).toBe(1);
     expect((await getDoc(profileRef)).data()?.fullName).toBe('Asha Rao');
     expect((await getDoc(profileRef)).data()?.bloodGroup).toBe('O+');
     expect((await getDoc(profileRef)).data()?.nakshatra).toBe('Rohini');
     expect((await getDoc(profileRef)).data()?.customFields).toEqual([{ label: 'Gotra', value: 'Kashyapa' }]);
     expect((await getDoc(reminderRef)).data()?.done).toBe(true);
+    expect((await getDoc(growthRef)).data()?.weightKg).toBe(4.5);
+    expect((await getDoc(growthRef)).data()?.customFields).toEqual([{ label: 'Head circumference', value: '38 cm' }]);
 
     // Unknown collections remain denied.
     await expect(

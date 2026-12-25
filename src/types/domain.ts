@@ -10,7 +10,6 @@ export type FamilyEventType = 'anniversary' | 'custom';
 export interface Family {
   id: string;
   name: string;
-  currencyCode: string;
   adultAgeThreshold: number;
 }
 
@@ -116,6 +115,20 @@ export interface FamilyReminder {
   time: string | null;
   notes: string | null;
   done: boolean;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface GrowthEntry {
+  id: string;
+  infantName: string;
+  date: string;
+  weightKg: number | null;
+  heightCm: number | null;
+  customFields: CustomField[];
+  notes: string | null;
   createdBy: string;
   updatedBy: string;
   createdAt: string | null;

@@ -77,7 +77,7 @@ describe('OnboardingPage', () => {
   });
 
   it('creates the family through the callable, refreshes access and opens home', async () => {
-    mocks.bootstrapFamily.mockResolvedValue({ id: 'family-1', name: 'Our Family', currencyCode: 'INR', adultAgeThreshold: 18 });
+    mocks.bootstrapFamily.mockResolvedValue({ id: 'family-1', name: 'Our Family', adultAgeThreshold: 18 });
     mocks.refreshMembership.mockResolvedValue({ status: 'active' });
     const user = userEvent.setup();
     renderOnboarding();

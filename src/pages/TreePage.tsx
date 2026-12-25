@@ -166,7 +166,7 @@ export function TreePage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         eyebrow="Connections"
         title="Family Tree"
@@ -221,27 +221,27 @@ export function TreePage() {
         </Card>
       ) : (
         <>
-          <Card className="p-5 sm:p-6">
-            <div className="flex items-start gap-3.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand-strong">
-                <Link2 className="h-5 w-5" aria-hidden="true" />
+          <Card className="p-3.5 sm:p-4">
+            <div className="flex items-start gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-strong">
+                <Link2 className="h-4 w-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <h2 className="text-lg font-extrabold text-ink">Add a relationship</h2>
-                <p className="mt-1 text-sm leading-relaxed text-muted">
+                <h2 className="text-base font-extrabold text-ink">Add a relationship</h2>
+                <p className="mt-0.5 text-xs leading-snug text-muted">
                   Connect two people in {family.name}. For example “Asha — Daughter of — Ravi” means Asha is Ravi’s daughter; the tree places her in the next generation.
                 </p>
               </div>
             </div>
 
             {formError && (
-              <Alert tone="error" className="mt-4">
+              <Alert tone="error" className="mt-3">
                 {formError}
               </Alert>
             )}
 
-            <form onSubmit={handleAdd} className="mt-5 space-y-4" noValidate>
-              <div className="grid gap-4 sm:grid-cols-3">
+            <form onSubmit={handleAdd} className="mt-3 space-y-3" noValidate>
+              <div className="grid gap-2.5 sm:grid-cols-3">
                 <Field label="Person" htmlFor="rel-from">
                   <Select id="rel-from" value={fromMemberId} onChange={(event) => setFromMemberId(event.target.value)}>
                     <option value="">Choose a person</option>
@@ -285,8 +285,8 @@ export function TreePage() {
                 </Field>
               </div>
               <div className="flex justify-end">
-                <Button type="submit" loading={saving}>
-                  <Plus className="h-4 w-4" aria-hidden="true" />
+                <Button type="submit" size="sm" loading={saving} className="min-h-10">
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   Add relationship
                 </Button>
               </div>
@@ -451,29 +451,37 @@ export function TreePage() {
             </Card>
           </section>
 
-          <Card className="p-5 sm:p-6">
-            <h2 className="text-lg font-extrabold text-ink">Relationships</h2>
+          <Card className="p-3.5 sm:p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-extrabold text-ink">Relationships</h2>
+              {relationships.length > 0 && (
+                <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[0.65rem] font-extrabold text-muted">
+                  {pluralize(relationships.length, 'link')}
+                </span>
+              )}
+            </div>
             {relationships.length === 0 ? (
-              <div className="mt-4">
-                <EmptyState
-                  icon={Network}
-                  title="No relationships yet"
-                  description="Add a parent, child, spouse or in-law link above and it will appear here and in the family tree."
-                />
-              </div>
+              <EmptyState
+                icon={Network}
+                title="No relationships yet"
+                description="Add a parent, child, spouse or in-law link above and it will appear here and in the family tree."
+                compact
+              />
             ) : (
-              <ul className="mt-4 divide-y divide-line">
+              <ul className="mt-2 divide-y divide-line">
                 {relationships.map((relationship) => (
-                  <li key={relationship.id} className="flex items-center justify-between gap-3 py-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                        <Network className="h-4 w-4" aria-hidden="true" />
+                  <li key={relationship.id} className="flex items-center justify-between gap-2.5 py-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                        <Network className="h-3.5 w-3.5" aria-hidden="true" />
                       </span>
                       <div className="min-w-0">
-                        <p className="break-words text-sm font-bold text-ink">
+                        <p className="break-words text-xs leading-snug font-bold text-ink">
                           {relationshipSentence(relationship, nameOf)}
                         </p>
-                        <p className="text-[0.7rem] font-semibold text-muted">{RELATIONSHIP_LABEL[relationship.type]}</p>
+                        <p className="text-[0.65rem] leading-snug font-semibold text-muted">
+                          {RELATIONSHIP_LABEL[relationship.type]}
+                        </p>
                       </div>
                     </div>
                     {canDelete(relationship) && (
@@ -485,9 +493,9 @@ export function TreePage() {
                         }}
                         aria-label={`Delete relationship: ${relationshipSentence(relationship, nameOf)}`}
                         title="Delete relationship"
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-muted transition-colors hover:bg-danger-soft hover:text-danger"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger"
                       >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     )}
                   </li>

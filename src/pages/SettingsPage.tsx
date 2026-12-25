@@ -146,8 +146,7 @@ export function SettingsPage() {
           <div className="min-w-0">
             <h2 className="text-lg font-extrabold text-ink">Family details</h2>
             <p className="mt-1 text-sm leading-relaxed text-muted">
-              Shared by everyone in {family.name}. Used for dashboard counts, reminders and expense defaults as more
-              features arrive.
+              Shared by everyone in {family.name}. Used for dashboard counts and profile age labels.
             </p>
           </div>
         </div>
@@ -165,7 +164,7 @@ export function SettingsPage() {
         )}
 
         <FamilySettingsForm
-          key={`${family.id}:${family.name}:${family.currencyCode}:${family.adultAgeThreshold}`}
+          key={`${family.id}:${family.name}:${family.adultAgeThreshold}`}
           family={family}
           actorId={user.uid}
           canEdit={manager}
@@ -253,9 +252,8 @@ function FamilySettingsForm({
   onSaved: (name: string) => Promise<void>;
 }) {
   const [name, setName] = useState(family.name);
-  const [currencyCode, setCurrencyCode] = useState(family.currencyCode);
   const [adultAgeThreshold, setAdultAgeThreshold] = useState(String(family.adultAgeThreshold));
-  const [errors, setErrors] = useState<{ name?: string; currency?: string; threshold?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; threshold?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -268,9 +266,6 @@ function FamilySettingsForm({
     const nameResult = validateFamilyName(name);
     if (!nameResult.ok) nextErrors.name = nameResult.error;
 
-    const currency = currencyCode.trim().toUpperCase();
-    if (!/^[A-Z]{3}$/.test(currency)) nextErrors.currency = 'Use a 3-letter currency code, such as INR or USD.';
-
     const threshold = Number(adultAgeThreshold);
     if (!Number.isInteger(threshold) || threshold < 1 || threshold > 120) {
       nextErrors.threshold = 'Enter a whole number between 1 and 120.';
@@ -282,10 +277,9 @@ function FamilySettingsForm({
     setSaving(true);
     try {
       // Firestore rules allow this update only for active owners/admins and
-      // only for these five fields, with matching audit values.
+      // only for these settings fields, with matching audit values.
       await updateDoc(doc(getFirebaseDb(), 'families', family.id), {
         name: nameResult.value,
-        currencyCode: currency,
         adultAgeThreshold: threshold,
         updatedAt: serverTimestamp(),
         updatedBy: actorId,
@@ -322,48 +316,27 @@ function FamilySettingsForm({
         />
       </Field>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field
-          label="Currency"
-          htmlFor="settings-currency"
-          error={errors.currency}
-          hint="3-letter code. New expenses default to this currency."
-        >
-          <Input
-            id="settings-currency"
-            value={currencyCode}
-            maxLength={3}
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => setCurrencyCode(event.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
-            disabled={!canEdit || saving}
-            aria-invalid={Boolean(errors.currency)}
-            aria-describedby={errors.currency ? 'settings-currency-error' : 'settings-currency-hint'}
-          />
-        </Field>
-
-        <Field
-          label="Adult age"
-          htmlFor="settings-adult-age"
-          error={errors.threshold}
-          hint="Profiles younger than this count as children."
-        >
-          <Input
-            id="settings-adult-age"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={120}
-            step={1}
-            value={adultAgeThreshold}
-            onChange={(event) => setAdultAgeThreshold(event.target.value)}
-            disabled={!canEdit || saving}
-            aria-invalid={Boolean(errors.threshold)}
-            aria-describedby={errors.threshold ? 'settings-adult-age-error' : 'settings-adult-age-hint'}
-          />
-        </Field>
-      </div>
+      <Field
+        label="Adult age"
+        htmlFor="settings-adult-age"
+        error={errors.threshold}
+        hint="Profiles younger than this count as children."
+        className="max-w-xs"
+      >
+        <Input
+          id="settings-adult-age"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={120}
+          step={1}
+          value={adultAgeThreshold}
+          onChange={(event) => setAdultAgeThreshold(event.target.value)}
+          disabled={!canEdit || saving}
+          aria-invalid={Boolean(errors.threshold)}
+          aria-describedby={errors.threshold ? 'settings-adult-age-error' : 'settings-adult-age-hint'}
+        />
+      </Field>
 
       {canEdit && (
         <div className="flex justify-end pt-1">

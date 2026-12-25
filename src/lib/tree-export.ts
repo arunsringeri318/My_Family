@@ -4,9 +4,27 @@ import { TREE_NODE_HEIGHT, TREE_NODE_WIDTH, type TreeLayout } from './tree';
 
 const HEADER_HEIGHT = 68;
 const FOOTER_HEIGHT = 38;
-const MIN_EXPORT_WIDTH = 560;
+const MIN_EXPORT_WIDTH = 720;
 const AVATAR_SIZE = 40;
 const AVATAR_INSET = 10;
+/** Draw at 3x the on-screen layout for crisp text, lines and photos in the PNG. */
+const TARGET_EXPORT_SCALE = 3;
+/** Keep the bitmap within browser canvas limits, especially on mobile. */
+const MAX_EXPORT_DIMENSION = 8192;
+const MAX_EXPORT_PIXELS = 16_000_000;
+
+/**
+ * Picks the highest safe pixel-density multiplier for a tree of this logical
+ * size. Small and medium trees render at 3x; very large trees are capped so
+ * the canvas stays within the dimension and total-pixel limits.
+ */
+export function treeExportScale(logicalWidth: number, logicalHeight: number): number {
+  const width = Math.max(1, logicalWidth);
+  const height = Math.max(1, logicalHeight);
+  const dimensionLimit = MAX_EXPORT_DIMENSION / Math.max(width, height);
+  const pixelLimit = Math.sqrt(MAX_EXPORT_PIXELS / (width * height));
+  return Math.max(1, Math.min(TARGET_EXPORT_SCALE, dimensionLimit, pixelLimit));
+}
 
 /** Safe PNG download name derived from the family name. */
 export function treeExportFileName(familyName: string): string {
@@ -141,13 +159,20 @@ export async function exportFamilyTreePng({
 
   const width = Math.max(layout.width, MIN_EXPORT_WIDTH);
   const height = HEADER_HEIGHT + layout.height + FOOTER_HEIGHT;
-  const scale = Math.max(1, Math.min(2, 8192 / Math.max(width, height)));
+  const scale = treeExportScale(width, height);
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(width * scale);
   canvas.height = Math.ceil(height * scale);
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Your browser could not prepare the family tree image.');
   ctx.scale(scale, scale);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  // Make sure the web font is ready before text is painted into the canvas.
+  if (typeof document.fonts?.ready?.then === 'function') {
+    await document.fonts.ready.catch(() => undefined);
+  }
 
   const fontFamily = getComputedStyle(document.body).fontFamily || 'sans-serif';
   const colors = {

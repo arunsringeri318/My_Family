@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
+  Baby,
   BellRing,
   CalendarClock,
   Check,
@@ -26,6 +27,7 @@ import {
   Textarea,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
+import { GrowthTracker } from '@/features/growth/GrowthTracker';
 import {
   createFamilyReminder,
   deleteFamilyReminder,
@@ -65,6 +67,7 @@ export function RemindersPage() {
   const family = membership?.family;
   const manager = canManageAccess(membership?.role);
 
+  const [view, setView] = useState<'reminders' | 'growth'>('reminders');
   const [reminders, setReminders] = useState<FamilyReminder[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -196,15 +199,58 @@ export function RemindersPage() {
       <PageHeader
         eyebrow="Things to remember"
         title="Reminders"
-        description={`Bills, check-ups, calls and family to-dos for ${family.name}. Open reminders rise to the top and completed ones move below.`}
+        description={`Bills, check-ups, calls and family to-dos for ${family.name}. Open reminders rise to the top, and the growth tracker keeps infant weight, height and custom measurements in one place.`}
         actions={
-          <Button onClick={openAddForm} disabled={formOpen}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add reminder
-          </Button>
+          view === 'reminders' ? (
+            <Button onClick={openAddForm} disabled={formOpen}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add reminder
+            </Button>
+          ) : undefined
         }
       />
 
+      <div
+        role="tablist"
+        aria-label="Reminders and infant growth tracker"
+        className="inline-flex w-full max-w-md rounded-2xl bg-surface-3 p-1"
+      >
+        <button
+          id="reminders-tab"
+          type="button"
+          role="tab"
+          aria-selected={view === 'reminders'}
+          aria-controls="reminders-panel"
+          onClick={() => setView('reminders')}
+          className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition-all ${
+            view === 'reminders' ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink'
+          }`}
+        >
+          <BellRing className="h-4 w-4" aria-hidden="true" />
+          Reminders
+        </button>
+        <button
+          id="growth-tab"
+          type="button"
+          role="tab"
+          aria-selected={view === 'growth'}
+          aria-controls="growth-panel"
+          onClick={() => setView('growth')}
+          className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition-all ${
+            view === 'growth' ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink'
+          }`}
+        >
+          <Baby className="h-4 w-4" aria-hidden="true" />
+          Growth tracker
+        </button>
+      </div>
+
+      {view === 'growth' ? (
+        <div id="growth-panel" role="tabpanel" aria-labelledby="growth-tab">
+          <GrowthTracker />
+        </div>
+      ) : (
+        <div id="reminders-panel" role="tabpanel" aria-labelledby="reminders-tab" className="space-y-6">
       {message && <Alert tone="success">{message}</Alert>}
       {actionError && <Alert tone="error">{actionError}</Alert>}
 
@@ -445,6 +491,8 @@ export function RemindersPage() {
         onConfirm={() => void handleDelete()}
         onCancel={() => !deleting && setDeleteTarget(null)}
       />
+        </div>
+      )}
     </div>
   );
 }

@@ -55,7 +55,6 @@ async function fetchMembership(userId: string): Promise<Membership | null> {
     family: {
       id: familySnap.id,
       name: typeof familyData.name === 'string' ? familyData.name : 'My Family',
-      currencyCode: typeof familyData.currencyCode === 'string' ? familyData.currencyCode : 'INR',
       adultAgeThreshold: typeof familyData.adultAgeThreshold === 'number' ? familyData.adultAgeThreshold : 18,
     },
   };

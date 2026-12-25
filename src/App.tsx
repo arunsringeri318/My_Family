@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import {
   BrowserRouter,
   Navigate,
@@ -31,6 +31,22 @@ import { AuthActionPage } from '@/pages/auth/AuthActionPage';
 import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
 import { SignInPage } from '@/pages/auth/SignInPage';
 import { SignUpPage } from '@/pages/auth/SignUpPage';
+
+
+/** Every tab starts at the top of its page instead of inheriting the previous scroll position. */
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useLayoutEffect(() => {
+    // Temporarily disable CSS smooth scrolling so the new tab opens at the top
+    // immediately instead of animating through the previous page's scroll.
+    const root = document.documentElement;
+    const previous = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    window.scrollTo(0, 0);
+    root.style.scrollBehavior = previous;
+  }, [pathname]);
+  return null;
+}
 
 /** Sign-in / sign-up pages redirect people who already have an active session. */
 function PublicOnly({ children }: { children: ReactNode }) {
@@ -153,6 +169,7 @@ export default function App() {
     <ThemeProvider>
       <AuthProvider>
         <BrowserRouter basename={APP_BASE_PATH}>
+          <ScrollToTop />
           <AppRoutes />
         </BrowserRouter>
       </AuthProvider>

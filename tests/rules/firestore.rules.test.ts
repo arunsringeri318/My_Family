@@ -105,7 +105,6 @@ describe('bootstrap and family documents', () => {
     const owner = client('ownerA', 'Owner@Example.test');
     const family = await bootstrap(owner);
     expect(family.name).toBe('Our Family');
-    expect(family.currencyCode).toBe('INR');
     expect(family.adultAgeThreshold).toBe(18);
 
     const stored = await adminCall(async (db) => {
@@ -116,7 +115,6 @@ describe('bootstrap and family documents', () => {
     });
     expect(stored.family).toMatchObject({
       name: 'Our Family',
-      currencyCode: 'INR',
       adultAgeThreshold: 18,
       ownerId: 'ownerA',
       createdBy: 'ownerA',
@@ -154,7 +152,6 @@ describe('bootstrap and family documents', () => {
     await assertFails(
       setDoc(doc(user.db, 'families', 'forgedFamily'), {
         name: 'Forged',
-        currencyCode: 'INR',
         adultAgeThreshold: 18,
         ownerId: 'user1',
         createdBy: 'user1',
@@ -204,7 +201,6 @@ describe('bootstrap and family documents', () => {
 
     const validUpdate = (uid: string, name = 'Updated Family') => ({
       name,
-      currencyCode: 'USD',
       adultAgeThreshold: 21,
       updatedAt: serverTimestamp(),
       updatedBy: uid,
@@ -215,7 +211,8 @@ describe('bootstrap and family documents', () => {
 
     await assertFails(updateDoc(doc(member.db, 'families', family.id), validUpdate('memberA')));
     const ownerRef = doc(owner.db, 'families', family.id);
-    await assertFails(updateDoc(ownerRef, { ...validUpdate('ownerA'), currencyCode: 'inr' }));
+    // Currency has been removed from settings and can no longer be changed.
+    await assertFails(updateDoc(ownerRef, { ...validUpdate('ownerA'), currencyCode: 'USD' }));
     await assertFails(updateDoc(ownerRef, { ...validUpdate('ownerA'), name: '' }));
     await assertFails(updateDoc(ownerRef, { ...validUpdate('ownerA'), name: 'a'.repeat(81) }));
     await assertFails(updateDoc(ownerRef, { ...validUpdate('ownerA'), adultAgeThreshold: 0 }));
@@ -670,7 +667,6 @@ describe('roles, status changes and ownership transfer', () => {
     await assertSucceeds(
       updateDoc(doc(member.db, 'families', family.id), {
         name: 'Renamed Family',
-        currencyCode: 'INR',
         adultAgeThreshold: 18,
         updatedAt: serverTimestamp(),
         updatedBy: 'memberA',
@@ -1006,6 +1002,107 @@ describe('Stage 2 family profiles, relationships and events', () => {
     });
     await assertFails(getDoc(reminderRef));
     await assertFails(updateDoc(reminderRef, { done: true, updatedBy: 'memberA', updatedAt: serverTimestamp() }));
+  });
+
+  function growthDoc(familyId: string, uid: string, overrides: Record<string, unknown> = {}) {
+    return {
+      familyId,
+      infantName: 'Aarav',
+      date: '2026-12-01',
+      weightKg: 4.25,
+      heightCm: 54.5,
+      customFields: [{ label: 'Head circumference', value: '38 cm' }],
+      notes: 'Six-week check-up',
+      createdBy: uid,
+      updatedBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  it('validates infant growth measurements and keeps them private to active members', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const member = client('memberA', 'member@example.test');
+    const member2 = client('memberB', 'memberb@example.test');
+    const outsider = client('outsider', 'outsider@example.test');
+    const family = await bootstrap(owner);
+    await addMember(owner, member, 'member', family.id);
+    await addMember(owner, member2, 'member', family.id);
+
+    const entryRef = doc(member.db, 'families', family.id, 'growthEntries', 'g1');
+    await assertSucceeds(setDoc(entryRef, growthDoc(family.id, 'memberA')));
+    // Any one of weight, height or custom measurements is enough.
+    await assertSucceeds(
+      setDoc(
+        doc(member.db, 'families', family.id, 'growthEntries', 'g2'),
+        growthDoc(family.id, 'memberA', { weightKg: null, heightCm: 58, customFields: [], date: '2026-11-01' }),
+      ),
+    );
+    await assertSucceeds(
+      setDoc(
+        doc(member.db, 'families', family.id, 'growthEntries', 'g3'),
+        growthDoc(family.id, 'memberA', {
+          weightKg: 4.6,
+          heightCm: null,
+          customFields: [{ label: 'Feeding', value: '90 ml' }],
+          date: '2026-12-08',
+        }),
+      ),
+    );
+
+    await assertSucceeds(getDoc(doc(owner.db, 'families', family.id, 'growthEntries', 'g1')));
+    await assertSucceeds(getDocs(collection(owner.db, 'families', family.id, 'growthEntries')));
+    await assertFails(getDoc(doc(outsider.db, 'families', family.id, 'growthEntries', 'g1')));
+    await assertFails(getDoc(doc(guest(), 'families', family.id, 'growthEntries', 'g1')));
+
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'growthEntries', 'bad1'), growthDoc(family.id, 'memberA', { infantName: '' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'growthEntries', 'bad2'), growthDoc(family.id, 'memberA', { date: '2025-13-40' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'growthEntries', 'bad3'), growthDoc(family.id, 'memberA', { weightKg: 0 })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'growthEntries', 'bad4'), growthDoc(family.id, 'memberA', { weightKg: 101 })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'growthEntries', 'bad5'), growthDoc(family.id, 'memberA', { heightCm: 5 })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'growthEntries', 'bad6'), growthDoc(family.id, 'memberA', { heightCm: 300 })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'growthEntries', 'bad7'), growthDoc(family.id, 'memberA', { weightKg: '4.25' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'growthEntries', 'bad8'), growthDoc(family.id, 'memberA', { weightKg: null, heightCm: null, customFields: [] })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'growthEntries', 'bad9'), growthDoc(family.id, 'memberA', { notes: 'x'.repeat(501) })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'growthEntries', 'bad10'), growthDoc(family.id, 'memberA', { customFields: 'not-a-list' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'growthEntries', 'bad11'), growthDoc(family.id, 'memberA', { customFields: Array.from({ length: 9 }, (_, index) => ({ label: `F${index}`, value: 'v' })) })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'growthEntries', 'bad12'), growthDoc(family.id, 'memberA', { createdBy: 'ownerA' })));
+    await assertFails(setDoc(doc(member.db, 'families', family.id, 'growthEntries', 'bad13'), { ...growthDoc(family.id, 'memberA'), extra: true }));
+    await assertFails(setDoc(doc(outsider.db, 'families', family.id, 'growthEntries', 'bad14'), growthDoc(family.id, 'outsider')));
+
+    // Any active member can edit an entry, with audit fields intact.
+    await assertSucceeds(
+      updateDoc(doc(member2.db, 'families', family.id, 'growthEntries', 'g1'), {
+        weightKg: 4.4,
+        notes: 'Updated after weigh-in',
+        updatedBy: 'memberB',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    expect((await getDoc(entryRef)).data()?.weightKg).toBe(4.4);
+    await assertFails(updateDoc(entryRef, { weightKg: 4.4, createdBy: 'ownerA', updatedBy: 'memberA', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(entryRef, { weightKg: 0.01, updatedBy: 'memberA', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(entryRef, { heightCm: 500, updatedBy: 'memberA', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(outsider.db, 'families', family.id, 'growthEntries', 'g1'), { notes: 'Hacked', updatedBy: 'outsider', updatedAt: serverTimestamp() }));
+
+    // Only the creator or a manager can delete an entry.
+    await assertFails(deleteDoc(doc(member2.db, 'families', family.id, 'growthEntries', 'g1')));
+    await assertFails(deleteDoc(doc(outsider.db, 'families', family.id, 'growthEntries', 'g1')));
+    await assertSucceeds(deleteDoc(doc(owner.db, 'families', family.id, 'growthEntries', 'g1')));
+    await assertSucceeds(deleteDoc(doc(member.db, 'families', family.id, 'growthEntries', 'g2')));
+    await assertSucceeds(deleteDoc(doc(member.db, 'families', family.id, 'growthEntries', 'g3')));
+
+    // Paused members lose access immediately.
+    await assertSucceeds(setDoc(entryRef, growthDoc(family.id, 'memberA')));
+    await actions.manageFamilyUser(owner.db, owner.actor, {
+      action: 'set_status',
+      familyId: family.id,
+      targetUserId: 'memberA',
+      status: 'disabled',
+    });
+    await assertFails(getDoc(entryRef));
+    await assertFails(updateDoc(entryRef, { notes: 'Paused edit', updatedBy: 'memberA', updatedAt: serverTimestamp() }));
   });
 
   it('stores extended profile details, custom fields and compressed photos safely', async () => {

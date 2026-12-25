@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Cake,
   Camera,
+  ChevronDown,
   Droplet,
   ExternalLink,
   FileText,
@@ -160,11 +161,11 @@ function Detail({
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-2.5">
-      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+    <div className="flex items-start gap-2">
+      <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
       <div className="min-w-0">
-        <dt className="text-[0.68rem] font-extrabold tracking-wide text-muted uppercase">{label}</dt>
-        <dd className="break-words text-sm text-ink-soft">{children}</dd>
+        <dt className="text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">{label}</dt>
+        <dd className="break-words text-xs text-ink-soft">{children}</dd>
       </div>
     </div>
   );
@@ -803,7 +804,7 @@ export function FamilyPage() {
           />
         </Card>
       ) : (
-        <section aria-label="Family profiles" className="space-y-3">
+        <section aria-label="Family profiles" className="space-y-2.5">
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs font-bold tracking-wide text-muted uppercase">
               {pluralize(members.length, 'profile')}
@@ -819,57 +820,81 @@ export function FamilyPage() {
             </button>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
             {members.map((member) => {
               const age = ageFromIsoDate(member.dateOfBirth);
               const mapsUrl = googleMapsUrl(member.location);
               const hasIdentity = Boolean(
                 member.aadhaar || member.pan || member.passportNumber || member.drivingLicence || member.voterId,
               );
+              const highlights = [
+                member.phone,
+                member.qualification,
+                member.nakshatra ? `Nakshatra: ${member.nakshatra}` : null,
+              ].filter(Boolean) as string[];
+              const hasDetails = Boolean(
+                member.dateOfBirth ||
+                  member.anniversaryDate ||
+                  member.nakshatra ||
+                  member.raashi ||
+                  member.qualification ||
+                  member.phone ||
+                  member.email ||
+                  member.address ||
+                  (member.location && mapsUrl) ||
+                  hasIdentity ||
+                  member.customFields.length > 0 ||
+                  member.notes,
+              );
               return (
-                <Card key={member.id} className="flex flex-col p-5">
-                  <div className="flex items-start gap-3.5">
+                <Card key={member.id} className="flex flex-col p-3">
+                  <div className="flex items-start gap-2.5">
                     {member.photoDataUrl ? (
                       <img
                         src={member.photoDataUrl}
                         alt={`${member.fullName} profile photo`}
-                        className="h-14 w-14 shrink-0 rounded-2xl border border-line object-cover"
+                        className="h-11 w-11 shrink-0 rounded-xl border border-line object-cover"
                       />
                     ) : (
-                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-sm font-extrabold text-brand-strong">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-xs font-extrabold text-brand-strong">
                         {initialsForName(member.fullName)}
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="break-words text-base font-extrabold text-ink">{member.fullName}</h3>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h3 className="break-words text-sm leading-tight font-extrabold text-ink">{member.fullName}</h3>
                         {member.bloodGroup && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-danger-soft px-2 py-0.5 text-[0.68rem] font-extrabold text-danger">
-                            <Droplet className="h-3 w-3" aria-hidden="true" />
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-danger-soft px-1.5 py-0.5 text-[0.6rem] leading-none font-extrabold text-danger">
+                            <Droplet className="h-2.5 w-2.5" aria-hidden="true" />
                             {member.bloodGroup}
                           </span>
                         )}
                         {member.gender && (
-                          <span className="inline-flex items-center rounded-full bg-surface-3 px-2 py-0.5 text-[0.68rem] font-extrabold text-ink-soft">
+                          <span className="inline-flex items-center rounded-full bg-surface-3 px-1.5 py-0.5 text-[0.6rem] leading-none font-extrabold text-ink-soft">
                             {GENDER_LABEL[member.gender]}
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 text-xs font-semibold text-muted">
+                      <p className="mt-0.5 text-[0.7rem] leading-snug font-semibold text-muted">
                         {member.dateOfBirth
-                          ? `${formatIsoDate(member.dateOfBirth, { day: 'numeric', month: 'long', year: 'numeric' })}${age !== null ? ` · ${pluralize(age, 'year')}` : ''}`
+                          ? `${formatIsoDate(member.dateOfBirth, { day: 'numeric', month: 'short', year: 'numeric' })}${age !== null ? ` · ${pluralize(age, 'year')}` : ''}`
                           : 'Birthday not added'}
                       </p>
+                      {highlights.length > 0 && (
+                        <p className="mt-0.5 truncate text-[0.68rem] leading-snug text-muted" title={highlights.join(' · ')}>
+                          {highlights.join(' · ')}
+                        </p>
+                      )}
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="flex shrink-0 items-center gap-0.5">
                       <button
                         type="button"
                         onClick={() => openEditForm(member)}
                         aria-label={`Edit ${member.fullName}`}
                         title="Edit profile"
-                        className="flex h-9 w-9 items-center justify-center rounded-xl text-muted transition-colors hover:bg-surface-3 hover:text-ink"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-3 hover:text-ink"
                       >
-                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                       {canDelete(member) && (
                         <button
@@ -880,159 +905,155 @@ export function FamilyPage() {
                           }}
                           aria-label={`Delete ${member.fullName}`}
                           title="Delete profile"
-                          className="flex h-9 w-9 items-center justify-center rounded-xl text-muted transition-colors hover:bg-danger-soft hover:text-danger"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger"
                         >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       )}
                     </div>
                   </div>
 
-                  <dl className="mt-4 grid gap-x-4 gap-y-3 sm:grid-cols-2">
-                    {member.dateOfBirth && (
-                      <Detail icon={Cake} label="Date of birth">
-                        {formatIsoDate(member.dateOfBirth)}
-                      </Detail>
-                    )}
-                    {member.anniversaryDate && (
-                      <Detail icon={Heart} label="Anniversary">
-                        {formatIsoDate(member.anniversaryDate)}
-                      </Detail>
-                    )}
-                    {member.nakshatra && (
-                      <Detail icon={Sparkles} label="Nakshatra">
-                        {member.nakshatra}
-                      </Detail>
-                    )}
-                    {member.raashi && (
-                      <Detail icon={Sparkles} label="Raashi">
-                        {member.raashi}
-                      </Detail>
-                    )}
-                    {member.qualification && (
-                      <Detail icon={GraduationCap} label="Qualification">
-                        {member.qualification}
-                      </Detail>
-                    )}
-                    {member.phone && (
-                      <Detail icon={Phone} label="Phone">
-                        {member.phone}
-                      </Detail>
-                    )}
-                    {member.email && (
-                      <Detail icon={Mail} label="Email">
-                        {member.email}
-                      </Detail>
-                    )}
-                    {member.address && (
-                      <Detail icon={MapPin} label="Address">
-                        {member.address}
-                      </Detail>
-                    )}
-                    {member.location && mapsUrl && (
-                      <div className="flex items-start gap-2.5">
-                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
-                        <div className="min-w-0">
-                          <dt className="text-[0.68rem] font-extrabold tracking-wide text-muted uppercase">
-                            Google Maps location
-                          </dt>
-                          <dd className="break-words text-sm text-ink-soft">
-                            <span className="block">{member.location}</span>
-                            <a
-                              href={mapsUrl}
-                              target="_blank"
-                              rel="noreferrer noopener"
-                              className="mt-1 inline-flex items-center gap-1 rounded-lg text-xs font-extrabold text-brand-strong underline-offset-4 hover:underline"
-                            >
-                              Open in Google Maps
-                              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                            </a>
-                          </dd>
-                        </div>
-                      </div>
-                    )}
-                  </dl>
+                  {hasDetails ? (
+                    <details className="group mt-2.5 border-t border-line pt-2">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg text-[0.68rem] font-extrabold text-brand-strong select-none [&::-webkit-details-marker]:hidden">
+                        <span>View details</span>
+                        <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+                      </summary>
 
-                  {hasIdentity && (
-                    <div className="mt-4 rounded-2xl border border-line bg-surface-2/50 p-3.5">
-                      <p className="mb-2.5 flex items-center gap-1.5 text-[0.68rem] font-extrabold tracking-wide text-muted uppercase">
-                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                        Identity documents (family only)
-                      </p>
-                      <dl className="grid gap-x-4 gap-y-2.5 text-sm sm:grid-cols-2">
-                        {member.aadhaar && (
-                          <div>
-                            <dt className="text-[0.68rem] font-bold text-muted">Aadhaar</dt>
-                            <dd className="break-words text-ink-soft">{member.aadhaar}</dd>
-                          </div>
+                      <dl className="mt-2.5 grid grid-cols-2 gap-x-2.5 gap-y-2">
+                        {member.dateOfBirth && (
+                          <Detail icon={Cake} label="Date of birth">
+                            {formatIsoDate(member.dateOfBirth)}
+                          </Detail>
                         )}
-                        {member.pan && (
-                          <div>
-                            <dt className="text-[0.68rem] font-bold text-muted">PAN</dt>
-                            <dd className="break-words text-ink-soft">{member.pan}</dd>
-                          </div>
+                        {member.anniversaryDate && (
+                          <Detail icon={Heart} label="Anniversary">
+                            {formatIsoDate(member.anniversaryDate)}
+                          </Detail>
                         )}
-                        {member.passportNumber && (
-                          <div>
-                            <dt className="text-[0.68rem] font-bold text-muted">Passport number</dt>
-                            <dd className="break-words text-ink-soft">{member.passportNumber}</dd>
-                          </div>
+                        {member.nakshatra && (
+                          <Detail icon={Sparkles} label="Nakshatra">
+                            {member.nakshatra}
+                          </Detail>
                         )}
-                        {member.drivingLicence && (
-                          <div>
-                            <dt className="text-[0.68rem] font-bold text-muted">Driving licence</dt>
-                            <dd className="break-words text-ink-soft">{member.drivingLicence}</dd>
-                          </div>
+                        {member.raashi && (
+                          <Detail icon={Sparkles} label="Raashi">
+                            {member.raashi}
+                          </Detail>
                         )}
-                        {member.voterId && (
-                          <div>
-                            <dt className="text-[0.68rem] font-bold text-muted">Voter ID</dt>
-                            <dd className="break-words text-ink-soft">{member.voterId}</dd>
+                        {member.qualification && (
+                          <Detail icon={GraduationCap} label="Qualification">
+                            {member.qualification}
+                          </Detail>
+                        )}
+                        {member.phone && (
+                          <Detail icon={Phone} label="Phone">
+                            {member.phone}
+                          </Detail>
+                        )}
+                        {member.email && (
+                          <Detail icon={Mail} label="Email">
+                            {member.email}
+                          </Detail>
+                        )}
+                        {member.address && (
+                          <Detail icon={MapPin} label="Address">
+                            {member.address}
+                          </Detail>
+                        )}
+                        {member.location && mapsUrl && (
+                          <div className="col-span-2 flex items-start gap-2">
+                            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
+                            <div className="min-w-0">
+                              <dt className="text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">
+                                Google Maps location
+                              </dt>
+                              <dd className="break-words text-xs text-ink-soft">
+                                <span className="block">{member.location}</span>
+                                <a
+                                  href={mapsUrl}
+                                  target="_blank"
+                                  rel="noreferrer noopener"
+                                  className="mt-0.5 inline-flex items-center gap-1 rounded-lg text-[0.7rem] font-extrabold text-brand-strong underline-offset-4 hover:underline"
+                                >
+                                  Open in Google Maps
+                                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                </a>
+                              </dd>
+                            </div>
                           </div>
                         )}
                       </dl>
-                    </div>
-                  )}
 
-                  {member.customFields.length > 0 && (
-                    <dl className="mt-4 grid gap-x-4 gap-y-2.5 text-sm sm:grid-cols-2">
-                      {member.customFields.map((field) => (
-                        <div key={field.label}>
-                          <dt className="text-[0.68rem] font-extrabold tracking-wide text-muted uppercase">
-                            {field.label}
-                          </dt>
-                          <dd className="break-words whitespace-pre-line text-ink-soft">{field.value}</dd>
+                      {hasIdentity && (
+                        <div className="mt-2.5 rounded-xl border border-line bg-surface-2/50 p-2.5">
+                          <p className="mb-1.5 flex items-center gap-1.5 text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">
+                            <FileText className="h-3 w-3" aria-hidden="true" />
+                            Identity documents (family only)
+                          </p>
+                          <dl className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-xs">
+                            {member.aadhaar && (
+                              <div>
+                                <dt className="text-[0.62rem] font-bold text-muted">Aadhaar</dt>
+                                <dd className="break-words text-ink-soft">{member.aadhaar}</dd>
+                              </div>
+                            )}
+                            {member.pan && (
+                              <div>
+                                <dt className="text-[0.62rem] font-bold text-muted">PAN</dt>
+                                <dd className="break-words text-ink-soft">{member.pan}</dd>
+                              </div>
+                            )}
+                            {member.passportNumber && (
+                              <div>
+                                <dt className="text-[0.62rem] font-bold text-muted">Passport number</dt>
+                                <dd className="break-words text-ink-soft">{member.passportNumber}</dd>
+                              </div>
+                            )}
+                            {member.drivingLicence && (
+                              <div>
+                                <dt className="text-[0.62rem] font-bold text-muted">Driving licence</dt>
+                                <dd className="break-words text-ink-soft">{member.drivingLicence}</dd>
+                              </div>
+                            )}
+                            {member.voterId && (
+                              <div>
+                                <dt className="text-[0.62rem] font-bold text-muted">Voter ID</dt>
+                                <dd className="break-words text-ink-soft">{member.voterId}</dd>
+                              </div>
+                            )}
+                          </dl>
                         </div>
-                      ))}
-                    </dl>
-                  )}
+                      )}
 
-                  {member.notes && (
-                    <div className="mt-4 flex items-start gap-2.5">
-                      <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
-                      <div className="min-w-0">
-                        <p className="text-[0.68rem] font-extrabold tracking-wide text-muted uppercase">Notes</p>
-                        <p className="break-words whitespace-pre-line text-sm text-ink-soft">{member.notes}</p>
-                      </div>
-                    </div>
-                  )}
+                      {member.customFields.length > 0 && (
+                        <dl className="mt-2.5 grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-xs">
+                          {member.customFields.map((field) => (
+                            <div key={field.label}>
+                              <dt className="text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">
+                                {field.label}
+                              </dt>
+                              <dd className="break-words whitespace-pre-line text-ink-soft">{field.value}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      )}
 
-                  {!member.phone &&
-                    !member.email &&
-                    !member.address &&
-                    !member.location &&
-                    !member.notes &&
-                    !member.dateOfBirth &&
-                    !member.anniversaryDate &&
-                    !member.bloodGroup &&
-                    !member.gender &&
-                    !member.nakshatra &&
-                    !member.raashi &&
-                    !member.qualification &&
-                    !hasIdentity &&
-                    member.customFields.length === 0 && (
-                      <p className="mt-4 text-xs text-muted">No contact details or notes added yet.</p>
-                    )}
+                      {member.notes && (
+                        <div className="mt-2.5 flex items-start gap-2">
+                          <StickyNote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
+                          <div className="min-w-0">
+                            <p className="text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">Notes</p>
+                            <p className="break-words whitespace-pre-line text-xs text-ink-soft">{member.notes}</p>
+                          </div>
+                        </div>
+                      )}
+                    </details>
+                  ) : (
+                    <p className="mt-2.5 border-t border-line pt-2 text-[0.68rem] text-muted">
+                      No contact details or notes added yet.
+                    </p>
+                  )}
                 </Card>
               );
             })}
