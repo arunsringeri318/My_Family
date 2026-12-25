@@ -8,7 +8,6 @@ import { useAuth } from '@/features/auth/auth-context';
 import { acceptInvitation as acceptInvitationAction } from '@/lib/family-client';
 import { getErrorMessage } from '@/lib/errors';
 
-
 export function AcceptInvitePage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -93,27 +92,6 @@ export function AcceptInvitePage() {
     );
   }
 
-  if (membership?.status === 'active') {
-    return (
-      <AuthLayout>
-        <AuthCard
-          icon={UserCheck}
-          title="You’re already in"
-          description="This account already has active access to a family space."
-        >
-          <Link
-            to="/"
-            replace
-            className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-brand-gradient px-4 text-sm font-bold text-white"
-          >
-            Open my family
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-        </AuthCard>
-      </AuthLayout>
-    );
-  }
-
   return (
     <AuthLayout>
       <AuthCard
@@ -144,6 +122,14 @@ export function AcceptInvitePage() {
             <p className="text-xs font-bold tracking-wide text-muted uppercase">Signed in as</p>
             <p className="mt-1 truncate text-sm font-bold text-ink">{user.email}</p>
           </div>
+
+          {membership?.status === 'active' && membership.familyId && (
+            <div className="rounded-2xl border border-line bg-surface-2/70 px-4 py-3.5 text-xs leading-relaxed text-muted">
+              You’re signed in to <strong className="font-bold text-ink-soft">{membership.family?.name ?? 'another family'}</strong>.
+              Accepting this invitation will switch this account to the inviting family. Your sign-in and profile details
+              stay the same.
+            </div>
+          )}
 
           {user.emailVerified ? (
             <Button size="lg" className="w-full" onClick={handleAccept} loading={submitting} disabled={membershipLoading}>

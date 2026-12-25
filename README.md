@@ -1,12 +1,13 @@
 # My Family
 
-A private family space for the people you choose: one shared family per sign-in, invitations that are bound to an exact email address, clear Owner / Admin / Member roles, and a secure place for future family records.
+A private family space for the people you choose: one active family per sign-in that can switch by invitation or be added by an Owner/Admin, invitations bound to an exact email address, clear Owner / Admin / Member roles, and a secure place for family records.
 
 This repository contains **Stage 1** plus the first Spark-compatible **Stage 2** slice:
 
 - Google sign-in (“Continue with Google”) alongside email/password sign-up, sign-in, sign-out, password reset and email verification
-- Owner family bootstrap (one family per account)
-- Email-bound, single-use invitations and acceptance
+- Owner family bootstrap (one active family per account)
+- Email-bound, single-use invitations and acceptance, including for people who are already signed in or already belong to another family (accepting switches their active family)
+- An all-logged-in-users list in Family access so Owners/Admins can see every verified login and add any of them to their family directly, even if they signed up separately or joined elsewhere
 - Owner / Admin / Member roles, pausing, restoring, removing, re-inviting and ownership transfer
 - **Stage 2 profiles:** add, edit and delete family member profiles with photo (compressed in-browser and stored in Firestore), name, gender, blood group, birthday, anniversary, Nakshatra, Raashi, qualification, phone, email, address, Google Maps location, optional identity documents (Aadhaar, PAN, passport, driving licence, voter ID), notes and up to 8 custom fields; the Family tab offers Tile, Table and Big tiles profile views beside Refresh (Big tiles shows two profiles side by side with large pictures and details underneath, collapsed by default behind View details)
 - **Stage 2 family tree:** relationships for parents, sons, daughters, spouses, sons/daughters-in-law, in-laws, grandparents, grandchildren, uncles/aunts, nephews/nieces and cousins, with cycle/duplicate checks and a top-down visual tree with connectors; clicking a tile opens that person’s profile form, and the tree can be exported as a high-resolution 3x PNG image
@@ -41,9 +42,10 @@ Stage 1 runs entirely on the **Firebase Spark (free) plan**: no Cloud Functions 
 
 | Path | Who writes it | Who can read it from the browser |
 | --- | --- | --- |
-| `familyUsers/{uid}` | The user on bootstrap / invitation acceptance; active Owners/Admins for role and status changes; the Owner during ownership transfer | The user themselves, and active Owners/Admins of the same family (single-document reads; never listed) |
+| `users/{uid}` | Each verified login creates/refreshes its own minimal entry (`email`, `displayName`, timestamps) on sign-in and on bootstrap/acceptance | The user themselves, and active Owners/Admins of any family (listable so they can add registered logins to their family) |
+| `familyUsers/{uid}` | The user on bootstrap / invitation acceptance (including switching families); active Owners/Admins for role/status changes and direct adds; the Owner during ownership transfer | The user themselves, and active Owners/Admins of any family (single-document reads only; never listed) |
 | `families/{familyId}` | Created on bootstrap; active Owners/Admins may update **only** `name`, `adultAgeThreshold`, `updatedAt`, `updatedBy`; ownership transfer updates `ownerId` | Active members of that family |
-| `families/{familyId}/directory/{uid}` | The user on bootstrap / acceptance; active Owners/Admins for role and status changes; the Owner during ownership transfer | Active members of that family |
+| `families/{familyId}/directory/{uid}` | The user on bootstrap / acceptance; active Owners/Admins for role/status changes and direct adds; the Owner during ownership transfer; the leaving user or adding manager deletes the old family's entry when a login switches families | Active members of that family |
 | `families/{familyId}/members/{memberId}` | Any active member creates/updates; creator or a manager deletes | Active members of that family |
 | `families/{familyId}/relationships/{relationshipId}` | Any active member creates; creator or a manager deletes (immutable) | Active members of that family |
 | `families/{familyId}/events/{eventId}` | Any active member creates/updates; creator or a manager deletes | Active members of that family |
@@ -59,9 +61,11 @@ The operations that would traditionally live in Cloud Functions are implemented 
 
 | Action | Purpose |
 | --- | --- |
-| `bootstrapFamily` | Creates the caller's family, Owner membership and directory entry in one atomic commit |
+| `ensureUserProfile` | Creates or refreshes the caller's minimal entry in the app-wide login directory (`users/{uid}`), called automatically after verified sign-in |
+| `bootstrapFamily` | Creates the caller's family, Owner membership, directory entry and login-directory entry in one atomic commit |
 | `inviteMember` | Creates an email-bound single-use invitation and returns a shareable `inviteUrl`; older pending links for the same email in that family are revoked |
-| `acceptInvitation` | Accepts an invitation for the caller's verified email (`invitationId` optional; otherwise the newest pending invitation for that email) |
+| `acceptInvitation` | Accepts an invitation for the caller's verified email (`invitationId` optional; otherwise the newest pending invitation for that email). For someone already active in another family, it switches their active family in one transaction, updates/removes directory entries and keeps their login/profile |
+| `addUserToFamily` | Lets an active Owner/Admin add any registered login from the all-logged-in-users list; when the person belongs to another family, their active family moves to the manager's family and the old directory entry is removed |
 | `manageFamilyUser` | `set_role`, `set_status` (`active` / `disabled` / `removed`) and `transfer_ownership` |
 | `revokeInvitation` | Cancels a pending invitation so its link stops working |
 
@@ -72,9 +76,10 @@ Errors carry a stable code (for example `invitation_expired`) that the UI maps t
 `firestore.rules` is the security boundary, not the browser code:
 
 - **Verified account required**: every write requires `request.auth.token.email_verified == true`.
-- **One login, one family**: a membership can only be created for the caller's own user ID, either as the Owner of a brand-new family in the same commit or by accepting a valid invitation.
-- **Bootstrap is atomic**: `families/{id}`, `familyUsers/{uid}` and `families/{id}/directory/{uid}` must all exist after the commit with matching Owner fields, audit fields and timestamps (`getAfter()`).
-- **Invitations are email-bound, single-use and expiring**: creation requires an active manager of that family, a lowercase email, a 1–30 day expiry range and audit fields. Acceptance requires the caller's verified email to equal the invitation email, the invitation to be pending and unexpired, and updates `acceptedAt`/`acceptedBy` in the same commit that creates or reactivates the membership. Accepting twice is rejected.
+- **One active family per login, switchable**: a membership is created for the caller's own user ID as the Owner of a brand-new family, by accepting a valid invitation, or by a manager adding that registered login directly. Accepting an invitation to a different family switches the active `familyId` and removes the old family's directory entry in the same transaction. A family Owner cannot leave their family by invitation or direct add until ownership is transferred, so no family is left ownerless.
+- **Bootstrap is atomic**: `families/{id}`, `familyUsers/{uid}`, `families/{id}/directory/{uid}` and `users/{uid}` must all exist after the commit with matching Owner fields, audit fields and timestamps (`getAfter()`).
+- **Invitations are email-bound, single-use and expiring**: creation requires an active manager of that family, a lowercase email, a 1–30 day expiry range and audit fields. Acceptance requires the caller's verified email to equal the invitation email, the invitation to be pending and unexpired, and updates `acceptedAt`/`acceptedBy` in the same commit that creates, reactivates or switches the membership. Accepting twice is rejected.
+- **The login directory is self-managed**: each verified account may create/update only its own `users/{uid}` with its authenticated email and a display name of at most 120 characters; only active Owners/Admins of any family may list it, and managers can add a registered login through the same atomic membership + directory sync checks.
 - **Role and status changes stay in sync**: only active Owners/Admins may change another non-Owner account; Admins cannot change other Admins; the Owner cannot be changed except through ownership transfer; membership and directory entries must agree after the commit. A removed member cannot be restored directly — a fresh invitation is required.
 - **Ownership transfer is atomic**: the family's `ownerId`, the new Owner's membership/directory, and the old Owner's Admin membership/directory all change in one commit, and only the current Owner may perform it.
 - **Invitations cannot be tampered with**: only pending invitations can be revoked by managers, and only the invitee can mark one accepted.
@@ -96,7 +101,9 @@ My Family does **not** send invitation emails yet. When an Owner or Admin create
 https://arunsringeri318.github.io/My_Family/accept-invite?invitation=<invitationId>
 ```
 
-Copy it and send it to the person yourself (WhatsApp, SMS or your own email). The link only works for an account signed in with the **exact invited email address** after that address has been verified. Inviting the same email again cancels the previous pending link; pausing or removing someone also cancels their pending invitations.
+Copy it and send it to the person yourself (WhatsApp, SMS or your own email). The link only works for an account signed in with the **exact invited email address** after that address has been verified. If that person is already signed in — including when they already belong to a different family — the link opens the normal accept screen instead of blocking them, and accepting switches their active family to the inviting family. Inviting the same email again cancels the previous pending link; pausing or removing someone also cancels their pending invitations.
+
+Owners and Admins can also open **Family access → All logged-in users** to see every verified account that has signed in to My Family, whether it created its own family or joined through an invitation, and use **Add to family** to bring any non-owner account into their family directly. Only family Owners/Admins can list this directory; Members cannot.
 
 Links are built from the current app origin and the Vite base path: GitHub Pages in production, `http://localhost:5173/My_Family` in local development. `DEFAULT_APP_BASE_URL` in `src/shared/config.ts` is the fallback used by tests.
 
@@ -237,7 +244,7 @@ pnpm build               # production web build (including GitHub Pages 404.html
 pnpm check               # all of the above
 ```
 
-Emulator-backed tests use the `demo-my-family` project id, so they never touch the real Firebase project and need no credentials. `tests/rules` loads `firestore.rules` into the Firestore emulator and drives both raw Firestore calls and the same `family-actions` functions the UI uses; `tests/integration` creates real Auth emulator accounts, verifies emails through recorded action codes, and runs bootstrap, invitation binding, role changes, pausing, removing, re-inviting, ownership transfer and revocation end to end.
+Emulator-backed tests use the `demo-my-family` project id, so they never touch the real Firebase project and need no credentials. `tests/rules` loads `firestore.rules` into the Firestore emulator and drives both raw Firestore calls and the same `family-actions` functions the UI uses; `tests/integration` creates real Auth emulator accounts, verifies emails through recorded action codes, and runs bootstrap, invitation binding, switching families by invitation, direct adds from the all-logged-in-users list, role changes, pausing, removing, re-inviting, ownership transfer and revocation end to end.
 
 ---
 
@@ -277,7 +284,7 @@ Repository configuration (GitHub → Settings → Secrets and variables → Acti
 - There is no privileged server code in Stage 1. Every write is a browser transaction checked by `firestore.rules`, including cross-document checks with `getAfter()` that keep family, membership, directory and invitation documents consistent.
 - Rules check the caller's own `familyUsers/{uid}` membership, so pausing or removing someone takes effect immediately on reads and writes.
 - Every write requires a verified Firebase email; invitation acceptance is bound to the exact verified email address and each link can be accepted only once before it expires.
-- Active Owners/Admins can read membership documents of people in their own family so they can manage roles; listing `familyUsers` is never allowed.
+- Active Owners/Admins can read membership documents and list the app-wide `users` login directory (email, display name, timestamps only) so they can add any registered login to their family. Listing `familyUsers` is never allowed. Members and signed-out visitors cannot list `users`, and no login can write another account's directory entry.
 - Invitation and family IDs are validated as document IDs; family settings are validated in both the rules and the UI.
 - `.env`, service-account keys and CLI tokens are git-ignored. `.env.example` contains placeholders only. Credentials belong only in the GitHub Actions secret for the rules deploy job.
 - This is a private family app, not a public social network; invitation links should still be shared only with the intended person, since anyone holding a link can open the page (but only the invited email can accept).

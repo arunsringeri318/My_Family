@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import {
   checkAcceptance,
+  checkAddUserToFamily,
   checkActiveManager,
   checkInviteNotActiveMember,
   checkInvitationForAcceptance,
@@ -87,6 +88,71 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 function userRef(db: Firestore, uid: string) {
   return doc(db, 'familyUsers', uid);
+}
+
+function userProfileRef(db: Firestore, uid: string) {
+  return doc(db, 'users', uid);
+}
+
+function cleanDisplayName(value: unknown): string {
+  return typeof value === 'string' ? value.trim().slice(0, 120) : '';
+}
+
+/**
+ * Keeps the app-wide login directory (users/{uid}) in sync for the caller.
+ * Managers can list this collection to find any logged-in account and add it
+ * to their family, so it intentionally contains only the email and display
+ * name already held by Firebase Authentication.
+ */
+async function syncUserProfile(
+  transaction: Transaction,
+  db: Firestore,
+  uid: string,
+  email: string,
+  displayName?: string | null,
+): Promise<void> {
+  const ref = userProfileRef(db, uid);
+  const snapshot = await transaction.get(ref);
+  const normalizedEmail = normalizeEmail(email);
+  const name = displayName === undefined || displayName === null
+    ? cleanDisplayName(snapshot.get('displayName'))
+    : cleanDisplayName(displayName);
+
+  if (!snapshot.exists()) {
+    transaction.set(ref, {
+      email: normalizedEmail,
+      displayName: name,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return;
+  }
+
+  const currentEmail = normalizeEmail(String(snapshot.get('email') ?? ''));
+  if (currentEmail !== normalizedEmail || cleanDisplayName(snapshot.get('displayName')) !== name) {
+    transaction.update(ref, {
+      email: normalizedEmail,
+      displayName: name,
+      updatedAt: serverTimestamp(),
+    });
+  }
+}
+
+/** Creates or refreshes the caller's entry in the app-wide login directory. */
+export async function ensureUserProfile(
+  db: Firestore,
+  actor: Actor,
+  displayName?: string | null,
+): Promise<{ userId: string }> {
+  const caller = requireActor(actor);
+  try {
+    await runTransaction(db, (transaction) =>
+      syncUserProfile(transaction, db, caller.uid, caller.email, displayName),
+    );
+    return { userId: caller.uid };
+  } catch (error) {
+    throw toActionError(error, 'forbidden');
+  }
 }
 
 function familyRef(db: Firestore, familyId: string) {
@@ -174,6 +240,7 @@ export async function bootstrapFamily(db: Firestore, actor: Actor, familyName: s
     return await runTransaction(db, async (transaction) => {
       const existing = await transaction.get(userRef(db, caller.uid));
       if (existing.exists()) throw new AppError(409, 'already_belongs_to_family');
+      await syncUserProfile(transaction, db, caller.uid, caller.email);
 
       const newFamilyRef = doc(collection(db, 'families'));
       const familyId = newFamilyRef.id;
@@ -353,12 +420,15 @@ async function acceptInvitationById(
       ? (invitationSnap.get('invitedBy') as string)
       : null;
 
+    await syncUserProfile(transaction, db, caller.uid, caller.email);
+
     // The directory entry is not readable by a paused/removed member, so it is
     // not read here; update() preserves createdAt and the rules verify that the
     // directory matches the membership document after the commit.
     const targetDirectoryRef = directoryRef(db, invitation.familyId, caller.uid);
+    const isSameFamily = existingMembership?.familyId === invitation.familyId;
 
-    if (existingMembership) {
+    if (existingMembership && isSameFamily) {
       transaction.update(membershipSnap.ref, {
         role,
         status: 'active',
@@ -376,6 +446,29 @@ async function acceptInvitationById(
         joinedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+    } else if (existingMembership) {
+      // The caller already belongs to another family. Accepting the invitation
+      // switches their active family, so remove their old directory listing
+      // and join the inviting family with a fresh membership timestamp.
+      transaction.update(membershipSnap.ref, {
+        familyId: invitation.familyId,
+        role,
+        status: 'active',
+        invitationId: invitationSnap.id,
+        invitedBy: invitedByValue,
+        joinedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        updatedBy: caller.uid,
+      });
+      transaction.set(targetDirectoryRef, {
+        email: caller.email,
+        role,
+        status: 'active',
+        joinedAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      transaction.delete(directoryRef(db, existingMembership.familyId, caller.uid));
     } else {
       transaction.set(membershipSnap.ref, {
         familyId: invitation.familyId,
@@ -434,6 +527,86 @@ export async function acceptInvitation(
     // A mismatched email or an expired/used link is unreadable under the rules;
     // present it the same way as a missing invitation so links cannot be probed.
     throw toActionError(error, 'invitation_not_found');
+  }
+}
+
+export interface AddUserToFamilyInput {
+  familyId: string;
+  targetUserId: string;
+  role?: string;
+}
+
+/**
+ * Adds any already-registered login to a family. When the target currently
+ * belongs to another family, their active family moves to this one and the
+ * old family's directory entry is removed in the same transaction.
+ */
+export async function addUserToFamily(
+  db: Firestore,
+  actor: Actor,
+  input: AddUserToFamilyInput,
+): Promise<{ userId: string; role: ManageableRole; movedFromFamily: boolean }> {
+  const caller = requireActor(actor);
+  const familyId = (input as { familyId?: unknown }).familyId;
+  const targetUserId = (input as { targetUserId?: unknown }).targetUserId;
+  const requestedRole = input.role ?? 'member';
+  if (!isDocumentId(familyId) || !isDocumentId(targetUserId)) {
+    throw new AppError(400, 'invalid_request');
+  }
+  if (requestedRole !== 'admin' && requestedRole !== 'member') {
+    throw new AppError(400, 'invalid_role');
+  }
+
+  try {
+    return await runTransaction(db, async (transaction) => {
+      const actorMembership = toMembership(await transaction.get(userRef(db, caller.uid)));
+      const managerError = checkActiveManager(actorMembership, familyId);
+      if (managerError) throw managerError;
+      await requireLiveFamily(transaction, db, familyId);
+
+      const targetSnap = await transaction.get(userRef(db, targetUserId));
+      const target = toMembership(targetSnap);
+      const error = checkAddUserToFamily(
+        actorMembership,
+        target,
+        caller.uid,
+        targetUserId,
+        familyId,
+      );
+      if (error) throw error;
+      if (!target) throw new AppError(404, 'target_not_found');
+
+      const profileSnap = await transaction.get(userProfileRef(db, targetUserId));
+      const targetEmail = profileSnap.exists()
+        ? normalizeEmail(String(profileSnap.get('email') ?? ''))
+        : '';
+      if (!targetEmail) throw new AppError(404, 'target_not_found');
+
+      const previousFamilyId = target.familyId;
+      transaction.update(userRef(db, targetUserId), {
+        familyId,
+        role: requestedRole,
+        status: 'active',
+        invitationId: null,
+        invitedBy: caller.uid,
+        joinedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        updatedBy: caller.uid,
+      });
+      transaction.set(directoryRef(db, familyId, targetUserId), {
+        email: targetEmail,
+        role: requestedRole,
+        status: 'active',
+        joinedAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      transaction.delete(directoryRef(db, previousFamilyId, targetUserId));
+
+      return { userId: targetUserId, role: requestedRole, movedFromFamily: true };
+    });
+  } catch (error) {
+    throw toActionError(error, 'forbidden');
   }
 }
 

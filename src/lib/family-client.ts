@@ -2,11 +2,14 @@ import { AppError } from '../shared/errors';
 import { appBaseUrl } from './api';
 import {
   acceptInvitation as acceptInvitationAction,
+  addUserToFamily as addUserToFamilyAction,
   bootstrapFamily as bootstrapFamilyAction,
+  ensureUserProfile as ensureUserProfileAction,
   inviteMember as inviteMemberAction,
   manageFamilyUser as manageFamilyUserAction,
   revokeInvitation as revokeInvitationAction,
   type Actor,
+  type AddUserToFamilyInput,
   type FamilySummary,
   type InvitationSummary,
   type ManageFamilyUserInput,
@@ -38,6 +41,14 @@ export function acceptInvitation(invitationId: string | null): Promise<{ familyI
 
 export function manageFamilyUser(input: ManageFamilyUserInput) {
   return manageFamilyUserAction(getFirebaseDb(), currentActor(), input);
+}
+
+export function addUserToFamily(input: AddUserToFamilyInput) {
+  return addUserToFamilyAction(getFirebaseDb(), currentActor(), input);
+}
+
+export function ensureUserProfile(displayName?: string | null) {
+  return ensureUserProfileAction(getFirebaseDb(), currentActor(), displayName);
 }
 
 export function revokeInvitation(familyId: string, invitationId: string): Promise<{ revoked: true }> {

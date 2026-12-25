@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { onAuthStateChanged, reload, signOut as firebaseSignOut, type User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { firebaseConfig } from '@/lib/env';
+import { ensureUserProfile } from '@/lib/family-client';
 import { getFirebaseAuth, getFirebaseDb } from '@/lib/firebase';
 import type { FamilyRole, FamilyUserStatus, Membership } from '@/types/domain';
 import { AuthContext } from './auth-context';
@@ -111,6 +112,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
   }, []);
+
+  useEffect(() => {
+    if (!configured || !user?.email || !user.emailVerified) return;
+    void ensureUserProfile(user.displayName).catch((error) => {
+      console.warn('[auth] login directory update failed', error);
+    });
+  }, [configured, user, userEpoch]);
 
   useEffect(() => {
     activeRef.current = true;

@@ -45,6 +45,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/families/$(familyId)/directory/$(uid);
     }
 
+    function profilePath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
     function invitationPath(invitationId) {
       return /databases/$(database)/documents/invitations/$(invitationId);
     }
@@ -78,6 +82,13 @@ service cloud.firestore {
 
     function isOwner(familyId) {
       return isActiveMember(familyId) && membership(request.auth.uid).role == 'owner';
+    }
+
+    function isActiveManagerAnywhere() {
+      return verified()
+        && exists(userPath(request.auth.uid))
+        && membership(request.auth.uid).status == 'active'
+        && membership(request.auth.uid).role in ['owner', 'admin'];
     }
 
     function liveFamily(familyId) {
@@ -274,7 +285,7 @@ service cloud.firestore {
       // allowed (the directory collection is the display source).
       allow get: if signedIn() && (
         request.auth.uid == userId
-        || (resource != null && resource.data.familyId is string && isManager(resource.data.familyId))
+        || isActiveManagerAnywhere()
       );
       allow list, delete: if false;
 
@@ -329,17 +340,62 @@ service cloud.firestore {
             && getAfter(directoryPath(request.resource.data.familyId, userId)).data.updatedAt == request.time)
         );
 
-      allow update: if verified() && (
-        // A paused or removed member of the same family accepts a new invitation.
-        (request.auth.uid == userId
+      // Ownership transfer: the current Owner becomes an Admin.
+      allow update: if verified()
+        && (request.auth.uid == userId
+          && isOwner(request.resource.data.familyId)
           && resource.data.familyId == request.resource.data.familyId
-          && resource.data.status in ['disabled', 'removed']
+          && resource.data.role == 'owner'
+          && resource.data.status == 'active'
+          && request.resource.data.role == 'admin'
+          && request.resource.data.status == 'active'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt', 'updatedBy'])
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && liveFamilyAfter(request.resource.data.familyId)
+          && familyAfter(request.resource.data.familyId).ownerId != request.auth.uid
+          && existsAfter(userPath(familyAfter(request.resource.data.familyId).ownerId))
+          && membershipAfter(familyAfter(request.resource.data.familyId).ownerId).familyId == resource.data.familyId
+          && membershipAfter(familyAfter(request.resource.data.familyId).ownerId).role == 'owner'
+          && membershipAfter(familyAfter(request.resource.data.familyId).ownerId).status == 'active'
+          && directoryMatchesAfter(resource.data.familyId, request.auth.uid)
+          && directoryMatchesAfter(resource.data.familyId, familyAfter(request.resource.data.familyId).ownerId));
+
+      // Ownership transfer: another active member becomes the Owner.
+      allow update: if verified()
+        && (request.auth.uid != userId
+          && isOwner(resource.data.familyId)
+          && resource.data.familyId == request.resource.data.familyId
+          && resource.data.status == 'active'
+          && resource.data.role in ['admin', 'member']
+          && request.resource.data.role == 'owner'
+          && request.resource.data.status == 'active'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt', 'updatedBy'])
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && liveFamilyAfter(resource.data.familyId)
+          && familyAfter(resource.data.familyId).ownerId == userId
+          && membershipAfter(request.auth.uid).role == 'admin'
+          && membershipAfter(request.auth.uid).status == 'active'
+          && directoryMatchesAfter(resource.data.familyId, userId)
+          && directoryMatchesAfter(resource.data.familyId, request.auth.uid));
+
+      // A signed-in user accepts an invitation. This either restores a paused
+      // or removed member of the same family or switches the caller's active
+      // family to the inviting family.
+      allow update: if verified()
+        && (request.auth.uid == userId
           && request.resource.data.status == 'active'
           && request.resource.data.role in ['admin', 'member']
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'role', 'status', 'invitedBy', 'joinedAt', 'updatedAt', 'updatedBy', 'invitationId'
-          ])
+          && resource.data.role != 'owner'
           && request.resource.data.invitationId is string
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'familyId', 'role', 'status', 'invitedBy', 'joinedAt', 'updatedAt', 'updatedBy', 'invitationId'
+          ])
+          && (
+            resource.data.familyId != request.resource.data.familyId
+            || resource.data.status in ['disabled', 'removed']
+          )
           && request.resource.data.updatedAt == request.time
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.joinedAt == request.time
@@ -354,10 +410,11 @@ service cloud.firestore {
             authEmail(),
             request.resource.data.invitedBy
           )
-          && directoryMatchesAfter(request.resource.data.familyId, userId))
-        ||
-        // Owners/Admins change the role or status of another non-owner account.
-        (isManager(resource.data.familyId)
+          && directoryMatchesAfter(request.resource.data.familyId, userId));
+
+      // Owners/Admins change the role or status of another non-owner account.
+      allow update: if verified()
+        && (isManager(resource.data.familyId)
           && request.auth.uid != userId
           && request.resource.data.familyId == resource.data.familyId
           && resource.data.role != 'owner'
@@ -380,46 +437,30 @@ service cloud.firestore {
               && request.resource.data.role == resource.data.role
               && request.resource.data.status != resource.data.status)
           )
-          && directoryMatchesAfter(resource.data.familyId, userId))
-        ||
-        // Ownership transfer: the current Owner becomes an Admin.
-        (request.auth.uid == userId
-          && isOwner(request.resource.data.familyId)
-          && resource.data.familyId == request.resource.data.familyId
-          && resource.data.role == 'owner'
-          && resource.data.status == 'active'
-          && request.resource.data.role == 'admin'
+          && directoryMatchesAfter(resource.data.familyId, userId));
+
+      // Owners/Admins add an already-registered login from another family.
+      // The target's active family moves to the manager's family.
+      allow update: if verified()
+        && (isManager(request.resource.data.familyId)
+          && request.auth.uid != userId
+          && resource.data.familyId != request.resource.data.familyId
+          && resource.data.role != 'owner'
+          && request.resource.data.role in ['admin', 'member']
           && request.resource.data.status == 'active'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt', 'updatedBy'])
+          && request.resource.data.invitationId == null
+          && request.resource.data.invitedBy == request.auth.uid
           && request.resource.data.updatedBy == request.auth.uid
-          && request.resource.data.updatedAt == request.time
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'familyId', 'role', 'status', 'invitationId', 'invitedBy',
+            'joinedAt', 'updatedAt', 'updatedBy'
+          ])
           && liveFamilyAfter(request.resource.data.familyId)
-          && familyAfter(request.resource.data.familyId).ownerId != request.auth.uid
-          && existsAfter(userPath(familyAfter(request.resource.data.familyId).ownerId))
-          && membershipAfter(familyAfter(request.resource.data.familyId).ownerId).familyId == resource.data.familyId
-          && membershipAfter(familyAfter(request.resource.data.familyId).ownerId).role == 'owner'
-          && membershipAfter(familyAfter(request.resource.data.familyId).ownerId).status == 'active'
-          && directoryMatchesAfter(resource.data.familyId, request.auth.uid)
-          && directoryMatchesAfter(resource.data.familyId, familyAfter(request.resource.data.familyId).ownerId))
-        ||
-        // Ownership transfer: another active member becomes the Owner.
-        (request.auth.uid != userId
-          && isOwner(resource.data.familyId)
-          && resource.data.familyId == request.resource.data.familyId
-          && resource.data.status == 'active'
-          && resource.data.role in ['admin', 'member']
-          && request.resource.data.role == 'owner'
-          && request.resource.data.status == 'active'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt', 'updatedBy'])
-          && request.resource.data.updatedBy == request.auth.uid
-          && request.resource.data.updatedAt == request.time
-          && liveFamilyAfter(resource.data.familyId)
-          && familyAfter(resource.data.familyId).ownerId == userId
-          && membershipAfter(request.auth.uid).role == 'admin'
-          && membershipAfter(request.auth.uid).status == 'active'
-          && directoryMatchesAfter(resource.data.familyId, userId)
-          && directoryMatchesAfter(resource.data.familyId, request.auth.uid))
-      );
+          && exists(profilePath(userId))
+          && directoryMatchesAfter(request.resource.data.familyId, userId));
+
     }
 
     match /families/{familyId} {
@@ -501,8 +542,22 @@ service cloud.firestore {
     // may update another non-owner entry together with that membership.
     match /families/{familyId}/directory/{userId} {
       allow get, list: if isActiveMember(familyId);
-      allow delete: if false;
+      // A user who switches families, or the manager who added them, removes
+      // the stale directory listing from the family they left.
+      allow delete: if verified()
+        && existsAfter(userPath(userId))
+        && membershipAfter(userId).familyId != familyId
+        && membershipAfter(userId).status == 'active'
+        && membershipAfter(userId).invitedBy is string
+        && (
+          request.auth.uid == userId
+          || (isManager(membershipAfter(userId).familyId)
+            && request.auth.uid != userId
+            && membershipAfter(userId).invitedBy == request.auth.uid)
+        );
 
+      // Self creates: bootstrap, first acceptance, or switching from another
+      // family through an accepted invitation.
       allow create: if verified()
         && request.auth.uid == userId
         && hasKeys(request.resource.data, ['email', 'role', 'status', 'joinedAt', 'createdAt', 'updatedAt'])
@@ -513,29 +568,60 @@ service cloud.firestore {
         && request.resource.data.joinedAt == request.time
         && request.resource.data.updatedAt == request.time
         && existsAfter(userPath(userId))
-        && membershipAfter(userId).createdAt == request.time
+        && membershipAfter(userId).familyId == familyId
+        && membershipAfter(userId).status == 'active'
+        && (
+          membershipAfter(userId).createdAt == request.time
+          || membershipAfter(userId).invitationId is string
+        )
         && directoryMatchesAfter(familyId, userId);
 
-      allow update: if verified() && (
-        (request.auth.uid == userId
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status', 'joinedAt', 'updatedAt'])
-          && request.resource.data.email == resource.data.email
-          && request.resource.data.email == authEmail()
-          && request.resource.data.createdAt == resource.data.createdAt
-          && request.resource.data.updatedAt == request.time
-          && directoryMatchesAfter(familyId, userId))
-        ||
-        (isManager(familyId)
-          && request.auth.uid != userId
-          && resource.data.role != 'owner'
-          && !(actorMembership().role == 'admin' && resource.data.role == 'admin')
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status', 'updatedAt'])
-          && request.resource.data.email == resource.data.email
-          && request.resource.data.joinedAt == resource.data.joinedAt
-          && request.resource.data.createdAt == resource.data.createdAt
-          && request.resource.data.updatedAt == request.time
-          && directoryMatchesAfter(familyId, userId))
-      );
+      // Managers add an already-registered login from another family.
+      allow create: if verified()
+        && isManager(familyId)
+        && request.auth.uid != userId
+        && hasKeys(request.resource.data, ['email', 'role', 'status', 'joinedAt', 'createdAt', 'updatedAt'])
+        && request.resource.data.email is string
+        && validEmail(request.resource.data.email)
+        && request.resource.data.email == request.resource.data.email.lower()
+        && exists(profilePath(userId))
+        && get(profilePath(userId)).data.email == request.resource.data.email
+        && request.resource.data.role in ['admin', 'member']
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.joinedAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && existsAfter(userPath(userId))
+        && membershipAfter(userId).familyId == familyId
+        && membershipAfter(userId).role == request.resource.data.role
+        && membershipAfter(userId).status == 'active'
+        && membershipAfter(userId).invitationId == null
+        && membershipAfter(userId).invitedBy == request.auth.uid
+        && membershipAfter(userId).createdAt != request.time
+        && directoryMatchesAfter(familyId, userId);
+
+      // Self updates: restoring access or accepting a role change in a family.
+      allow update: if verified()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status', 'joinedAt', 'updatedAt'])
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.email == authEmail()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && directoryMatchesAfter(familyId, userId);
+
+      // Manager updates: role or status changes for another non-owner entry.
+      allow update: if verified()
+        && isManager(familyId)
+        && request.auth.uid != userId
+        && resource.data.role != 'owner'
+        && !(actorMembership().role == 'admin' && resource.data.role == 'admin')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status', 'updatedAt'])
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.joinedAt == resource.data.joinedAt
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && directoryMatchesAfter(familyId, userId);
     }
 
     // Family member profiles: readable and editable by active members of the
@@ -676,6 +762,40 @@ service cloud.firestore {
       allow delete: if verified()
         && isActiveMember(familyId)
         && (resource.data.createdBy == request.auth.uid || isManager(familyId));
+    }
+
+    // App-wide login directory: every verified login can register its own
+    // email/display name. Active Owners/Admins may list all registered logins
+    // so they can add any of them to their family, and each user can read their
+    // own entry.
+    match /users/{userId} {
+      allow get: if signedIn() && (
+        request.auth.uid == userId
+        || isActiveManagerAnywhere()
+      );
+      allow list: if isActiveManagerAnywhere();
+      allow delete: if false;
+
+      allow create: if verified()
+        && request.auth.uid == userId
+        && hasKeys(request.resource.data, ['email', 'displayName', 'createdAt', 'updatedAt'])
+        && request.resource.data.email is string
+        && validEmail(request.resource.data.email)
+        && request.resource.data.email == authEmail()
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 120
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if verified()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt'])
+        && request.resource.data.email is string
+        && validEmail(request.resource.data.email)
+        && request.resource.data.email == authEmail()
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 120
+        && request.resource.data.updatedAt == request.time;
     }
 
     // Invitations: managers can create/read/revoke invitations for their own

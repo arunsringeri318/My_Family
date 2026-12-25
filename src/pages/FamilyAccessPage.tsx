@@ -34,7 +34,7 @@ import {
 } from '@/components/ui';
 import { Select, type SelectOption } from '@/components/Select';
 import { useAuth } from '@/features/auth/auth-context';
-import { inviteMember, manageFamilyUser, revokeInvitation } from '@/lib/family-client';
+import { addUserToFamily, inviteMember, manageFamilyUser, revokeInvitation } from '@/lib/family-client';
 import { cn } from '@/lib/cn';
 import { getErrorMessage } from '@/lib/errors';
 import {
@@ -73,6 +73,13 @@ interface ShareableInvite {
   email: string;
   url: string;
   expiresAt: string;
+}
+
+interface RegisteredUserRow {
+  user_id: string;
+  email: string;
+  display_name: string;
+  created_at: string | null;
 }
 
 const ROLE_ORDER: Record<FamilyUserDirectoryRow['role'], number> = { owner: 0, admin: 1, member: 2 };
@@ -114,6 +121,7 @@ export function FamilyAccessPage() {
   const manager = canManageAccess(actorRole);
 
   const [users, setUsers] = useState<FamilyUserDirectoryRow[]>([]);
+  const [registeredUsers, setRegisteredUsers] = useState<RegisteredUserRow[]>([]);
   const [invitations, setInvitations] = useState<InvitationRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -139,7 +147,7 @@ export function FamilyAccessPage() {
       setLoadError(null);
       try {
         const db = getFirebaseDb();
-        const [usersSnap, invitesSnap] = await Promise.all([
+        const [usersSnap, invitesSnap, registeredSnap] = await Promise.all([
           getDocs(collection(db, 'families', family.id, 'directory')),
           getDocs(
             query(
@@ -149,6 +157,7 @@ export function FamilyAccessPage() {
               limit(30),
             ),
           ),
+          getDocs(collection(db, 'users')),
         ]);
 
         const loadedUsers: FamilyUserDirectoryRow[] = usersSnap.docs
@@ -182,7 +191,21 @@ export function FamilyAccessPage() {
           };
         });
 
+        const loadedRegistered: RegisteredUserRow[] = registeredSnap.docs
+          .map((snapshot) => {
+            const data = snapshot.data();
+            return {
+              user_id: snapshot.id,
+              email: typeof data.email === 'string' ? data.email : '',
+              display_name: typeof data.displayName === 'string' ? data.displayName : '',
+              created_at: timestampToIso(data.createdAt),
+            };
+          })
+          .filter((entry) => Boolean(entry.email))
+          .sort((a, b) => a.email.localeCompare(b.email));
+
         setUsers(loadedUsers);
+        setRegisteredUsers(loadedRegistered);
         setInvitations(loadedInvitations);
       } catch (error) {
         console.error('[access] directory load failed', error);
@@ -334,6 +357,24 @@ export function FamilyAccessPage() {
       await loadDirectory(false);
     } catch (error) {
       setActionError(getErrorMessage(error, 'We could not restore that access. Please try again.'));
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function addRegisteredUser(candidate: RegisteredUserRow) {
+    if (!family) return;
+    setActionMessage(null);
+    setActionError(null);
+    setBusyKey(`${candidate.user_id}:add`);
+    try {
+      await addUserToFamily({ familyId: family.id, targetUserId: candidate.user_id });
+      setActionMessage(
+        `${candidate.email} was added to ${family.name}. Their active family now switches to ${family.name} when they sign in.`,
+      );
+      await loadDirectory(false);
+    } catch (error) {
+      setActionError(getErrorMessage(error, 'We could not add that account to your family. Please try again.'));
     } finally {
       setBusyKey(null);
     }
@@ -728,6 +769,85 @@ export function FamilyAccessPage() {
             })}
           </ul>
         )}
+      </Card>
+
+      {/* All logged-in users */}
+      <Card>
+        <div className="flex items-center justify-between border-b border-line px-5 py-5 sm:px-6">
+          <div>
+            <h2 className="text-lg font-extrabold text-ink">All logged-in users</h2>
+            <p className="mt-0.5 text-xs text-muted">
+              {registeredUsers.length} registered {registeredUsers.length === 1 ? 'login' : 'logins'} · add any account
+              to {family.name}, even if they joined separately or by invitation elsewhere
+            </p>
+          </div>
+          <Users className="h-5 w-5 text-brand" aria-hidden="true" />
+        </div>
+
+        {loading && registeredUsers.length === 0 ? (
+          <div className="flex items-center justify-center gap-3 px-5 py-10 text-sm font-semibold text-muted">
+            <Spinner />
+            Loading logged-in users…
+          </div>
+        ) : registeredUsers.length === 0 ? (
+          <EmptyState
+            icon={Users}
+            title="No logged-in users found yet"
+            description="Every verified account that signs in to My Family appears here, whether it created its own family or joined through an invitation."
+          />
+        ) : (
+          <ul className="divide-y divide-line">
+            {registeredUsers.map((candidate) => {
+              const familyMember = users.find((person) => person.user_id === candidate.user_id);
+              const isSelf = candidate.user_id === user.uid;
+              const adding = busyKey === `${candidate.user_id}:add`;
+              return (
+                <li
+                  key={candidate.user_id}
+                  className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-[0.68rem] font-extrabold text-brand-strong">
+                      {initialsFor(candidate.email)}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-extrabold text-ink" title={candidate.email}>
+                        {candidate.email}
+                      </p>
+                      <p className="mt-0.5 text-[0.68rem] text-muted">
+                        {candidate.display_name ? `${candidate.display_name} · ` : ''}
+                        {isSelf ? 'You' : 'Logged in with My Family'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {familyMember ? (
+                    <div className="flex items-center gap-2 pl-12 sm:pl-0">
+                      <Badge tone="success">In this family</Badge>
+                      <span className="text-[0.68rem] font-bold text-muted">{ROLE_LABEL[familyMember.role]}</span>
+                    </div>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void addRegisteredUser(candidate)}
+                      loading={adding}
+                      disabled={controlsLocked}
+                      className="self-start pl-2 sm:self-auto"
+                    >
+                      {!adding && <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+                      Add to family
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p className="border-t border-line px-5 py-3 text-[0.68rem] leading-relaxed text-muted sm:px-6">
+          Adding a login that already belongs to another family moves their active family to {family.name}. Their login
+          and password stay the same.
+        </p>
       </Card>
 
       {/* Invitation history */}

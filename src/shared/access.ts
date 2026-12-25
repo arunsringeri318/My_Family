@@ -45,6 +45,26 @@ export function checkActiveManager(
   return null;
 }
 
+export function checkAddUserToFamily(
+  actor: MembershipRecord | null,
+  target: MembershipRecord | null,
+  actorId: string,
+  targetId: string,
+  familyId: string,
+): AppError | null {
+  const actorError = checkActiveManager(actor, familyId);
+  if (actorError) return actorError;
+  if (actorId === targetId) return new AppError(400, 'cannot_modify_self');
+  if (!target) return new AppError(404, 'target_not_found');
+  if (target.familyId === familyId) {
+    return target.status === 'active'
+      ? new AppError(409, 'already_member')
+      : new AppError(409, 'target_not_active');
+  }
+  if (target.role === 'owner') return new AppError(409, 'owner_cannot_switch_family');
+  return null;
+}
+
 export function checkSetRole(
   actor: MembershipRecord | null,
   target: MembershipRecord | null,
@@ -143,13 +163,16 @@ export function checkAcceptance(context: AcceptContext): AppError | null {
   if (!context.familyExists) return new AppError(404, 'family_not_found');
 
   const existing = context.existingMembership;
-  if (existing) {
-    if (existing.familyId !== invitation.familyId) {
-      return new AppError(409, 'already_belongs_to_other_family');
-    }
-    if (existing.status === 'active') {
-      return new AppError(409, 'already_member');
-    }
+  if (existing && existing.familyId === invitation.familyId) {
+    if (existing.status === 'active') return new AppError(409, 'already_member');
+    return null;
+  }
+  // A login that already belongs to a different family can accept the
+  // invitation: acceptance moves its active family to the inviting family.
+  // An owner must transfer ownership first so the family they leave is not
+  // left without an owner.
+  if (existing && existing.role === 'owner') {
+    return new AppError(409, 'owner_cannot_switch_family');
   }
   return null;
 }

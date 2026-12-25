@@ -17,7 +17,11 @@ const mocks = vi.hoisted(() => ({
       email: string;
       emailVerified: boolean;
     } | null,
-    membership: null as { status: string } | null,
+    membership: null as {
+      status: string;
+      familyId?: string;
+      family?: { name: string };
+    } | null,
     loading: false,
     membershipLoading: false,
     membershipError: null as string | null,
@@ -120,11 +124,45 @@ describe('AcceptInvitePage', () => {
     expect(mocks.acceptInvitation).not.toHaveBeenCalled();
   });
 
-  it('redirects people who already have active membership to their family home', () => {
-    mocks.authState.membership = { status: 'active' };
+  it('lets an already signed-in member of another family accept the invitation and switch families', async () => {
+    mocks.authState.membership = {
+      status: 'active',
+      familyId: 'family-a',
+      family: { name: 'Other Family' },
+    };
+    mocks.acceptInvitation.mockResolvedValue({ familyId: 'family-b' });
+    mocks.refreshMembership.mockResolvedValue({ status: 'active' });
+    const user = userEvent.setup();
     renderAccept();
 
-    expect(screen.getByText('You’re already in')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /accept invitation/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/signed in to/i)).toBeInTheDocument();
+    expect(screen.getByText('Other Family')).toBeInTheDocument();
+    const acceptButton = screen.getByRole('button', { name: /accept invitation/i });
+    expect(acceptButton).toBeInTheDocument();
+
+    await user.click(acceptButton);
+
+    expect(await screen.findByText('Family home destination')).toBeInTheDocument();
+    expect(mocks.acceptInvitation).toHaveBeenCalledWith(INVITATION_ID);
+    expect(mocks.refreshMembership).toHaveBeenCalledTimes(1);
+  });
+
+  it('explains when the account already belongs to the invited family', async () => {
+    mocks.authState.membership = {
+      status: 'active',
+      familyId: 'family-b',
+      family: { name: 'Inviting Family' },
+    };
+    mocks.acceptInvitation.mockRejectedValue(
+      new Error('You are already an active member of this family.'),
+    );
+    mocks.refreshMembership.mockResolvedValue({ status: 'active' });
+    const user = userEvent.setup();
+    renderAccept();
+
+    await user.click(screen.getByRole('button', { name: /accept invitation/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/already an active member/i);
+    expect(screen.getByRole('button', { name: /already a member/i })).toBeInTheDocument();
   });
 });

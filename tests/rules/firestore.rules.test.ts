@@ -15,6 +15,7 @@ import {
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -233,8 +234,11 @@ describe('bootstrap and family documents', () => {
     await assertFails(getDoc(doc(outsider.db, 'families', family.id)));
     await assertFails(getDocs(collection(outsider.db, 'families', family.id, 'directory')));
     await assertFails(getDoc(doc(guest(), 'families', family.id)));
-    await assertFails(getDoc(doc(owner.db, 'familyUsers', 'outsider')));
+    // Active managers may look up any membership document (used when adding a
+    // registered login to their family); guests and non-managers cannot.
+    await assertSucceeds(getDoc(doc(owner.db, 'familyUsers', 'outsider')));
     await assertFails(getDoc(doc(guest(), 'familyUsers', 'ownerA')));
+    await assertFails(getDoc(doc(client('plainMember', 'plain@example.test').db, 'familyUsers', 'ownerA')));
     await assertFails(updateDoc(doc(owner.db, 'familyUsers', 'ownerA'), { role: 'admin' }));
     await assertFails(deleteDoc(doc(owner.db, 'familyUsers', 'ownerA')));
     await assertFails(setDoc(doc(owner.db, 'secrets', 'global'), { value: 'x' }));
@@ -444,9 +448,11 @@ describe('invitations and acceptance', () => {
     await actions.acceptInvitation(invitee.db, invitee.actor, fresh.id);
     await expectActionError(actions.revokeInvitation(owner.db, owner.actor, family.id, fresh.id), 'cannot_revoke_accepted');
 
-    // A member of another family cannot join this family through an invitation.
+    // A login that already belongs to another family can still join this
+    // family through an invitation; its active family switches and its old
+    // directory listing is removed.
     const otherOwner = client('ownerB', 'owner-b@example.test');
-    await bootstrap(otherOwner, 'Other Family');
+    const otherFamily = await bootstrap(otherOwner, 'Other Family');
     const otherPerson = client('otherPerson', 'other-person@example.test');
     const otherInvite = await actions.inviteMember(otherOwner.db, otherOwner.actor, {
       email: 'other-person@example.test',
@@ -456,12 +462,72 @@ describe('invitations and acceptance', () => {
     await actions.acceptInvitation(otherPerson.db, otherPerson.actor, otherInvite.id);
     const crossInvite = await actions.inviteMember(owner.db, owner.actor, {
       email: 'other-person@example.test',
+      role: 'admin',
+      expiresInDays: 7,
+    });
+    const switched = await actions.acceptInvitation(otherPerson.db, otherPerson.actor, crossInvite.id);
+    expect(switched.familyId).toBe(family.id);
+    const afterSwitch = await adminCall(async (db) => ({
+      member: (await getDoc(doc(db, 'familyUsers', 'otherPerson'))).data(),
+      newDirectory: (await getDoc(doc(db, 'families', family.id, 'directory', 'otherPerson'))).data(),
+      oldDirectory: (await getDoc(doc(db, 'families', otherFamily.id, 'directory', 'otherPerson'))).exists(),
+      profile: (await getDoc(doc(db, 'users', 'otherPerson'))).data(),
+    }));
+    expect(afterSwitch.member).toMatchObject({
+      familyId: family.id,
+      role: 'admin',
+      status: 'active',
+      invitationId: crossInvite.id,
+    });
+    expect(afterSwitch.newDirectory).toMatchObject({
+      email: 'other-person@example.test',
+      role: 'admin',
+      status: 'active',
+    });
+    expect(afterSwitch.oldDirectory).toBe(false);
+    expect(afterSwitch.profile).toMatchObject({ email: 'other-person@example.test' });
+    await assertSucceeds(getDoc(doc(otherPerson.db, 'families', family.id)));
+    await assertFails(getDoc(doc(otherPerson.db, 'families', otherFamily.id)));
+
+    // The old owner can still use their family; the member who left is gone
+    // from its directory.
+    await assertSucceeds(getDoc(doc(otherOwner.db, 'families', otherFamily.id)));
+
+    // A family owner cannot join another family (by invitation or by a
+    // hand-crafted write) until ownership is transferred, so their original
+    // family is never left without an owner.
+    const ownerInvite = await actions.inviteMember(owner.db, owner.actor, {
+      email: 'owner-b@example.test',
       role: 'member',
       expiresInDays: 7,
     });
     await expectActionError(
-      actions.acceptInvitation(otherPerson.db, otherPerson.actor, crossInvite.id),
-      'already_belongs_to_other_family',
+      actions.acceptInvitation(otherOwner.db, otherOwner.actor, ownerInvite.id),
+      'owner_cannot_switch_family',
+    );
+    await assertFails(
+      runTransaction(otherOwner.db, async (transaction) => {
+        await transaction.get(doc(otherOwner.db, 'familyUsers', 'ownerB'));
+        transaction.update(doc(otherOwner.db, 'familyUsers', 'ownerB'), {
+          familyId: family.id,
+          role: 'member',
+          status: 'active',
+          invitationId: ownerInvite.id,
+          invitedBy: 'ownerA',
+          joinedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          updatedBy: 'ownerB',
+        });
+        transaction.set(doc(otherOwner.db, 'families', family.id, 'directory', 'ownerB'), {
+          email: 'owner-b@example.test',
+          role: 'member',
+          status: 'active',
+          joinedAt: serverTimestamp(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        transaction.delete(doc(otherOwner.db, 'families', otherFamily.id, 'directory', 'ownerB'));
+      }),
     );
 
     // An unverified account cannot accept even with the right email.
@@ -474,6 +540,173 @@ describe('invitations and acceptance', () => {
     await expectActionError(
       actions.acceptInvitation(unverified.db, unverified.actor, forUnverified.id),
       'invitation_not_found',
+    );
+  });
+});
+
+describe('app-wide login directory and direct adds', () => {
+  it('registers every bootstrap login and lets only managers list all registered logins', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const member = client('memberA', 'member@example.test');
+    const outsider = client('outsider', 'outsider@example.test');
+    const separate = client('separate', 'separate@example.test');
+    await bootstrap(owner, 'Our Family');
+    await addMember(owner, member, 'member');
+    await bootstrap(separate, 'Separate Family');
+
+    // Every bootstrap writes a minimal app-wide directory entry.
+    const profiles = await adminCall(async (db) => ({
+      owner: (await getDoc(doc(db, 'users', 'ownerA'))).data(),
+      member: (await getDoc(doc(db, 'users', 'memberA'))).data(),
+      separate: (await getDoc(doc(db, 'users', 'separate'))).data(),
+    }));
+    expect(profiles.owner).toMatchObject({ email: 'owner@example.test', displayName: '' });
+    expect(profiles.member).toMatchObject({ email: 'member@example.test' });
+    expect(profiles.separate).toMatchObject({ email: 'separate@example.test' });
+
+    // Active owners/admins can list all registered logins; members and
+    // signed-out visitors cannot.
+    const managerList = await assertSucceeds(getDocs(collection(owner.db, 'users')));
+    expect(managerList.docs.map((entry) => entry.id).sort()).toEqual(['memberA', 'ownerA', 'separate']);
+    await assertFails(getDocs(collection(member.db, 'users')));
+    await assertFails(getDocs(collection(outsider.db, 'users')));
+    await assertFails(getDocs(collection(guest(), 'users')));
+    await assertSucceeds(getDoc(doc(separate.db, 'users', 'separate')));
+    await assertFails(getDoc(doc(outsider.db, 'users', 'ownerA')));
+    await assertFails(getDoc(doc(member.db, 'users', 'ownerA')));
+
+    // Users can only create/update their own entry with their verified email.
+    const verified = client('newUser', 'new-user@example.test');
+    await assertSucceeds(
+      setDoc(doc(verified.db, 'users', 'newUser'), {
+        email: 'new-user@example.test',
+        displayName: 'New User',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(verified.db, 'users', 'someoneElse'), {
+        email: 'new-user@example.test',
+        displayName: 'Forged',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(verified.db, 'users', 'newUser2'), {
+        email: 'someone-else@example.test',
+        displayName: 'Forged',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(updateDoc(doc(verified.db, 'users', 'newUser'), { email: 'spoof@example.test' }));
+    await assertFails(deleteDoc(doc(verified.db, 'users', 'newUser')));
+
+    // ensureUserProfile refreshes the caller's own display name.
+    await assertSucceeds(actions.ensureUserProfile(owner.db, owner.actor, 'Owner Name'));
+    const refreshed = await adminCall(async (db) => (await getDoc(doc(db, 'users', 'ownerA'))).data());
+    expect(refreshed).toMatchObject({ email: 'owner@example.test', displayName: 'Owner Name' });
+  });
+
+  it('lets managers add any registered login, moving it from another family and cleaning up its old directory', async () => {
+    const owner = client('ownerA', 'owner@example.test');
+    const member = client('memberA', 'member@example.test');
+    const separate = client('separate', 'separate@example.test');
+    const separateOwner = client('ownerS', 'owner-s@example.test');
+    const outsider = client('outsider', 'outsider@example.test');
+    const ownerB = client('ownerB', 'owner-b@example.test');
+    const family = await bootstrap(owner, 'Our Family');
+    await addMember(owner, member, 'member');
+    const otherFamily = await bootstrap(separateOwner, 'Separate Family');
+    await addMember(separateOwner, separate, 'member');
+    const ownerBFamily = await bootstrap(ownerB, 'Owner B Family');
+
+    await expectActionError(
+      actions.addUserToFamily(member.db, member.actor, { familyId: family.id, targetUserId: 'separate' }),
+      'forbidden',
+    );
+    await expectActionError(
+      actions.addUserToFamily(outsider.db, outsider.actor, { familyId: family.id, targetUserId: 'separate' }),
+      'forbidden',
+    );
+    await expectActionError(
+      actions.addUserToFamily(owner.db, owner.actor, { familyId: family.id, targetUserId: 'ownerA' }),
+      'cannot_modify_self',
+    );
+    await expectActionError(
+      actions.addUserToFamily(owner.db, owner.actor, { familyId: family.id, targetUserId: 'memberA' }),
+      'already_member',
+    );
+    await expectActionError(
+      actions.addUserToFamily(owner.db, owner.actor, { familyId: family.id, targetUserId: 'ghost' }),
+      'target_not_found',
+    );
+    await expectActionError(
+      actions.addUserToFamily(owner.db, owner.actor, { familyId: family.id, targetUserId: 'ownerB' }),
+      'owner_cannot_switch_family',
+    );
+    // The rules also block a hand-crafted move of another family's owner.
+    await assertFails(
+      runTransaction(owner.db, async (transaction) => {
+        await transaction.get(doc(owner.db, 'familyUsers', 'ownerB'));
+        transaction.update(doc(owner.db, 'familyUsers', 'ownerB'), {
+          familyId: family.id,
+          role: 'member',
+          status: 'active',
+          invitationId: null,
+          invitedBy: 'ownerA',
+          joinedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          updatedBy: 'ownerA',
+        });
+        transaction.set(doc(owner.db, 'families', family.id, 'directory', 'ownerB'), {
+          email: 'owner-b@example.test',
+          role: 'member',
+          status: 'active',
+          joinedAt: serverTimestamp(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        transaction.delete(doc(owner.db, 'families', ownerBFamily.id, 'directory', 'ownerB'));
+      }),
+    );
+
+    const added = await actions.addUserToFamily(owner.db, owner.actor, {
+      familyId: family.id,
+      targetUserId: 'separate',
+      role: 'member',
+    });
+    expect(added).toMatchObject({ userId: 'separate', role: 'member', movedFromFamily: true });
+
+    const stored = await adminCall(async (db) => ({
+      member: (await getDoc(doc(db, 'familyUsers', 'separate'))).data(),
+      newDirectory: (await getDoc(doc(db, 'families', family.id, 'directory', 'separate'))).data(),
+      oldDirectoryExists: (await getDoc(doc(db, 'families', otherFamily.id, 'directory', 'separate'))).exists(),
+    }));
+    expect(stored.member).toMatchObject({
+      familyId: family.id,
+      role: 'member',
+      status: 'active',
+      invitationId: null,
+      invitedBy: 'ownerA',
+    });
+    expect(stored.newDirectory).toMatchObject({
+      email: 'separate@example.test',
+      role: 'member',
+      status: 'active',
+    });
+    expect(stored.oldDirectoryExists).toBe(false);
+
+    // The added login immediately sees the new family and loses the old one.
+    await assertSucceeds(getDoc(doc(separate.db, 'families', family.id)));
+    await assertFails(getDoc(doc(separate.db, 'families', otherFamily.id)));
+    await assertSucceeds(getDocs(collection(owner.db, 'families', family.id, 'directory')));
+
+    // Direct tampering with the move is denied for non-managers.
+    await assertFails(
+      updateDoc(doc(outsider.db, 'familyUsers', 'separate'), { familyId: family.id, role: 'member' }),
     );
   });
 });

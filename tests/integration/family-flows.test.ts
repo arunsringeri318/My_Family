@@ -424,6 +424,87 @@ describe('invitations, roles and ownership transfer', () => {
   });
 });
 
+describe('joining and adding across families', () => {
+  it('lets a logged-in member switch families by invitation and lets a manager list and add any logged-in account', async () => {
+    const ownerA = makeClient();
+    await signUpVerified(ownerA, 'owner-a@example.test');
+    await actions.ensureUserProfile(ownerA.db, ownerA.actor(), 'Owner A');
+    const familyA = await actions.bootstrapFamily(ownerA.db, ownerA.actor(), 'Family A');
+
+    const ownerB = makeClient();
+    await signUpVerified(ownerB, 'owner-b@example.test');
+    await actions.ensureUserProfile(ownerB.db, ownerB.actor(), 'Owner B');
+    const familyB = await actions.bootstrapFamily(ownerB.db, ownerB.actor(), 'Family B');
+
+    const traveler = makeClient();
+    await signUpVerified(traveler, 'traveler@example.test');
+    await actions.ensureUserProfile(traveler.db, traveler.actor(), 'Traveler');
+
+    // The traveler first joins Family A by invitation.
+    const inviteA = await actions.inviteMember(ownerA.db, ownerA.actor(), {
+      email: 'traveler@example.test',
+      role: 'member',
+      expiresInDays: 7,
+    });
+    await actions.acceptInvitation(traveler.db, traveler.actor(), inviteA.id);
+
+    // Owner B can list every registered login, including people who signed up
+    // separately or joined another family by invitation.
+    const registered = await getDocs(collection(ownerB.db, 'users'));
+    expect(registered.docs.map((entry) => entry.data().email).sort()).toEqual([
+      'owner-a@example.test',
+      'owner-b@example.test',
+      'traveler@example.test',
+    ]);
+
+    // Owner B adds the traveler directly; their active family moves to B and
+    // Family A stops being readable for them.
+    const direct = await actions.addUserToFamily(ownerB.db, ownerB.actor(), {
+      familyId: familyB.id,
+      targetUserId: traveler.actor().uid,
+      role: 'member',
+    });
+    expect(direct).toMatchObject({ movedFromFamily: true, role: 'member' });
+    expect(await familyMembership(traveler, traveler.actor().uid)).toMatchObject({
+      familyId: familyB.id,
+      role: 'member',
+      status: 'active',
+    });
+    await expect(getDoc(doc(traveler.db, 'families', familyA.id))).rejects.toMatchObject({
+      code: 'permission-denied',
+    });
+
+    // The traveler, already active in Family B, accepts a fresh invitation to
+    // Family A and switches back without creating a new login.
+    const inviteBack = await actions.inviteMember(ownerA.db, ownerA.actor(), {
+      email: 'traveler@example.test',
+      role: 'admin',
+      expiresInDays: 7,
+    });
+    const switched = await actions.acceptInvitation(traveler.db, traveler.actor(), inviteBack.id);
+    expect(switched.familyId).toBe(familyA.id);
+    expect(await familyMembership(traveler, traveler.actor().uid)).toMatchObject({
+      familyId: familyA.id,
+      role: 'admin',
+      status: 'active',
+    });
+    const directoryA = await getDocs(collection(ownerA.db, 'families', familyA.id, 'directory'));
+    expect(directoryA.docs.map((entry) => entry.id)).toContain(traveler.actor().uid);
+    const directoryB = await getDocs(collection(ownerB.db, 'families', familyB.id, 'directory'));
+    expect(directoryB.docs.map((entry) => entry.id)).not.toContain(traveler.actor().uid);
+
+    // The owner of another family cannot be pulled over without transferring
+    // ownership first.
+    await expectActionError(
+      actions.addUserToFamily(ownerA.db, ownerA.actor(), {
+        familyId: familyA.id,
+        targetUserId: ownerB.actor().uid,
+      }),
+      'owner_cannot_switch_family',
+    );
+  });
+});
+
 describe('Stage 2 family data flows', () => {
   it('lets an active member create profiles, relationships, events, reminders and growth entries under the rules', async () => {
     const owner = makeClient();
