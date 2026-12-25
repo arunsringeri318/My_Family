@@ -10,7 +10,7 @@ import {
   GraduationCap,
   Heart,
   LayoutGrid,
-  List,
+  LayoutTemplate,
   Mail,
   MapPin,
   Pencil,
@@ -104,12 +104,12 @@ const GENDER_LABEL: Record<Gender, string> = {
   prefer_not_to_say: 'Prefer not to say',
 };
 
-type ProfileViewMode = 'tile' | 'table' | 'detail';
+type ProfileViewMode = 'tile' | 'table' | 'big';
 
 const PROFILE_VIEWS: Array<{ value: ProfileViewMode; label: string; icon: LucideIcon }> = [
   { value: 'tile', label: 'Tile', icon: LayoutGrid },
   { value: 'table', label: 'Table', icon: Table2 },
-  { value: 'detail', label: 'Detail', icon: List },
+  { value: 'big', label: 'Big tiles', icon: LayoutTemplate },
 ];
 
 const NOT_ADDED_OPTION: SelectOption = { value: '', label: 'Not added' };
@@ -200,7 +200,13 @@ function Detail({
   );
 }
 
-function MemberFullDetails({ member }: { member: FamilyMember }) {
+function MemberFullDetails({
+  member,
+  stacked = false,
+}: {
+  member: FamilyMember;
+  stacked?: boolean;
+}) {
   const mapsUrl = googleMapsUrl(member.location);
   const hasIdentity = Boolean(
     member.aadhaar || member.pan || member.passportNumber || member.drivingLicence || member.voterId,
@@ -208,7 +214,7 @@ function MemberFullDetails({ member }: { member: FamilyMember }) {
 
   return (
     <>
-            <dl className="mt-2.5 grid grid-cols-2 gap-x-2.5 gap-y-2">
+            <dl className={`mt-2.5 grid ${stacked ? 'grid-cols-1' : 'grid-cols-2'} gap-x-2.5 gap-y-2`}>
               {member.dateOfBirth && (
                 <Detail icon={Cake} label="Date of birth">
                   {formatIsoDate(member.dateOfBirth)}
@@ -250,7 +256,7 @@ function MemberFullDetails({ member }: { member: FamilyMember }) {
                 </Detail>
               )}
               {member.location && mapsUrl && (
-                <div className="col-span-2 flex items-start gap-2">
+                <div className={`${stacked ? '' : 'col-span-2'} flex items-start gap-2`}>
                   <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
                   <div className="min-w-0">
                     <dt className="text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">
@@ -279,7 +285,7 @@ function MemberFullDetails({ member }: { member: FamilyMember }) {
                   <FileText className="h-3 w-3" aria-hidden="true" />
                   Identity documents (family only)
                 </p>
-                <dl className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-xs">
+                <dl className={`grid ${stacked ? 'grid-cols-1' : 'grid-cols-2'} gap-x-2.5 gap-y-1.5 text-xs`}>
                   {member.aadhaar && (
                     <div>
                       <dt className="text-[0.62rem] font-bold text-muted">Aadhaar</dt>
@@ -315,7 +321,7 @@ function MemberFullDetails({ member }: { member: FamilyMember }) {
             )}
 
             {member.customFields.length > 0 && (
-              <dl className="mt-2.5 grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-xs">
+              <dl className={`mt-2.5 grid ${stacked ? 'grid-cols-1' : 'grid-cols-2'} gap-x-2.5 gap-y-1.5 text-xs`}>
                 {member.customFields.map((field) => (
                   <div key={field.label}>
                     <dt className="text-[0.62rem] font-extrabold tracking-wide text-muted uppercase">
@@ -1079,8 +1085,8 @@ export function FamilyPage() {
                 </table>
               </div>
             </Card>
-          ) : viewMode === 'detail' ? (
-            <div className="space-y-2.5">
+          ) : viewMode === 'big' ? (
+            <div className="grid grid-cols-2 gap-2 sm:gap-3">
               {members.map((member) => {
                 const age = ageFromIsoDate(member.dateOfBirth);
                 const hasDetails = Boolean(
@@ -1102,49 +1108,15 @@ export function FamilyPage() {
                     member.notes,
                 );
                 return (
-                  <Card key={member.id} className="p-3.5 sm:p-4">
-                    <div className="flex items-start gap-3">
-                      {member.photoDataUrl ? (
-                        <img
-                          src={member.photoDataUrl}
-                          alt={`${member.fullName} profile photo`}
-                          className="h-12 w-12 shrink-0 rounded-xl border border-line object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-xs font-extrabold text-brand-strong">
-                          {initialsForName(member.fullName)}
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <h3 className="break-words text-sm leading-tight font-extrabold text-ink">
-                            {member.fullName}
-                          </h3>
-                          {member.bloodGroup && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-danger-soft px-1.5 py-0.5 text-[0.6rem] leading-none font-extrabold text-danger">
-                              <Droplet className="h-2.5 w-2.5" aria-hidden="true" />
-                              {member.bloodGroup}
-                            </span>
-                          )}
-                          {member.gender && (
-                            <span className="inline-flex items-center rounded-full bg-surface-3 px-1.5 py-0.5 text-[0.6rem] leading-none font-extrabold text-ink-soft">
-                              {GENDER_LABEL[member.gender]}
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-0.5 text-[0.7rem] leading-snug font-semibold text-muted">
-                          {member.dateOfBirth
-                            ? `${formatIsoDate(member.dateOfBirth, { day: 'numeric', month: 'short', year: 'numeric' })}${age !== null ? ` · ${pluralize(age, 'year')}` : ''}`
-                            : 'Birthday not added'}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-0.5">
+                  <Card key={member.id} className="flex min-w-0 flex-col overflow-hidden p-0">
+                    <div className="relative flex flex-col items-center px-2.5 pt-3 text-center sm:px-4 sm:pt-4">
+                      <div className="absolute top-2 right-2 flex items-center gap-0.5 rounded-xl border border-line bg-surface/90 p-0.5 shadow-sm backdrop-blur">
                         <button
                           type="button"
                           onClick={() => openEditForm(member)}
                           aria-label={`Edit ${member.fullName}`}
                           title="Edit profile"
-                          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-3 hover:text-ink"
+                          className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-3 hover:text-ink"
                         >
                           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -1157,16 +1129,53 @@ export function FamilyPage() {
                             }}
                             aria-label={`Delete ${member.fullName}`}
                             title="Delete profile"
-                            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger"
+                            className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         )}
                       </div>
+
+                      {member.photoDataUrl ? (
+                        <img
+                          src={member.photoDataUrl}
+                          alt={`${member.fullName} profile photo`}
+                          className="aspect-square w-full max-w-40 rounded-2xl border border-line object-cover shadow-sm sm:max-w-48"
+                        />
+                      ) : (
+                        <div className="flex aspect-square w-full max-w-40 items-center justify-center rounded-2xl bg-brand-soft text-3xl font-extrabold text-brand-strong sm:max-w-48 sm:text-4xl">
+                          {initialsForName(member.fullName)}
+                        </div>
+                      )}
+
+                      <h3 className="mt-2.5 break-words text-sm leading-tight font-extrabold text-ink sm:text-base">
+                        {member.fullName}
+                      </h3>
+                      {(member.bloodGroup || member.gender) && (
+                        <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
+                          {member.bloodGroup && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-danger-soft px-1.5 py-0.5 text-[0.6rem] leading-none font-extrabold text-danger">
+                              <Droplet className="h-2.5 w-2.5" aria-hidden="true" />
+                              {member.bloodGroup}
+                            </span>
+                          )}
+                          {member.gender && (
+                            <span className="inline-flex items-center rounded-full bg-surface-3 px-1.5 py-0.5 text-[0.6rem] leading-none font-extrabold text-ink-soft">
+                              {GENDER_LABEL[member.gender]}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <p className="mt-1 text-[0.68rem] leading-snug font-semibold text-muted">
+                        {member.dateOfBirth
+                          ? `${formatIsoDate(member.dateOfBirth, { day: 'numeric', month: 'short', year: 'numeric' })}${age !== null ? ` · ${pluralize(age, 'year')}` : ''}`
+                          : 'Birthday not added'}
+                      </p>
                     </div>
-                    <div className="mt-3 border-t border-line pt-3">
+
+                    <div className="mt-2 w-full border-t border-line px-2.5 pt-2 pb-3 text-left sm:px-4">
                       {hasDetails ? (
-                        <MemberFullDetails member={member} />
+                        <MemberFullDetails member={member} stacked />
                       ) : (
                         <p className="text-[0.68rem] text-muted">No contact details or notes added yet.</p>
                       )}

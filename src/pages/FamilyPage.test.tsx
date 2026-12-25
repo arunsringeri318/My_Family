@@ -86,14 +86,14 @@ function renderPage() {
 }
 
 describe('FamilyPage profile views', () => {
-  it('shows tile, table and detail view controls beside refresh and switches views', async () => {
+  it('shows tile, table and big tiles view controls beside refresh and switches views', async () => {
     const user = userEvent.setup();
     renderPage();
 
     expect(await screen.findByRole('heading', { name: 'Aarav Rao' })).toBeInTheDocument();
     const tileButton = screen.getByRole('button', { name: 'Tile view' });
     const tableButton = screen.getByRole('button', { name: 'Table view' });
-    const detailButton = screen.getByRole('button', { name: 'Detail view' });
+    const bigTilesButton = screen.getByRole('button', { name: 'Big tiles view' });
     expect(tileButton).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /refresh/i })).toBeInTheDocument();
 
@@ -104,11 +104,13 @@ describe('FamilyPage profile views', () => {
     expect(within(table).getByText('Rohini')).toBeInTheDocument();
     expect(within(table).queryByText('Loves music')).not.toBeInTheDocument();
 
-    await user.click(detailButton);
-    expect(detailButton).toHaveAttribute('aria-pressed', 'true');
+    await user.click(bigTilesButton);
+    expect(bigTilesButton).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.getByText('Loves music')).toBeInTheDocument();
     expect(screen.getByText('+91 98765 43210')).toBeInTheDocument();
     expect(screen.queryByText('View details')).not.toBeInTheDocument();
+    // Big tiles show two profiles side by side in a two-column grid.
+    expect(screen.getByRole('heading', { name: 'Aarav Rao' }).closest('.grid')).toHaveClass('grid-cols-2');
   });
 });
