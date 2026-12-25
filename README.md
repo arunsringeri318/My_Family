@@ -13,10 +13,11 @@ This repository contains **Stage 1** plus the first Spark-compatible **Stage 2**
 - **Home "For Pooja" tile:** lists each family member's name and Nakshatra for pooja and rituals
 - **Stage 2 calendar:** birthdays and anniversaries derived from profiles plus yearly custom events and one-time custom events
 - **Stage 2 reminders:** family to-do reminders with a date, optional time, notes, complete/restore and delete
+- **Installable PWA:** web app manifest (`public/manifest.json`), 192/512px any and maskable icons, an apple-touch-icon, app shortcuts, and an offline app-shell service worker (`public/sw.js`); browsers offer Install app / Add to Home Screen, and Settings → Install app opens the native prompt or shows the manual steps
 - Firestore security rules that enforce every privileged change, plus real dashboard, family, tree, calendar and access-management screens
 - Unit tests, Firestore rules tests and emulator-backed Auth + Firestore integration tests
 
-Still not built: private document uploads and push/browser-notification reminders (reminders are shown inside the app). Profile photos are resized and compressed in the browser and stored in the member's Firestore document, so no Cloud Storage/Blaze plan is needed; larger document uploads would need a storage plan.
+Still not built: private document uploads and push/browser-notification reminders (reminders are shown inside the app). The service worker only caches the app shell and static assets for offline startup; family data still comes from Firestore and needs a connection to change. Profile photos are resized and compressed in the browser and stored in the member's Firestore document, so no Cloud Storage/Blaze plan is needed; larger document uploads would need a storage plan.
 
 ---
 
@@ -29,6 +30,7 @@ Still not built: private document uploads and push/browser-notification reminder
 | Sign-in and account emails | Firebase Authentication (Email/Password and Google) |
 | Database and security rules | Cloud Firestore |
 | Privileged operations | Browser-side Firestore transactions validated by `firestore.rules` |
+| Installable app / offline shell | Web App Manifest, icons and a service worker served from GitHub Pages (no extra service) |
 | Backend Firebase project | `myfamilysringeri` |
 
 Stage 1 runs entirely on the **Firebase Spark (free) plan**: no Cloud Functions and no Cloud Storage deployment. Firebase Hosting is not used either. Firestore rules are the authority for every privileged write; the app never stores or needs a service-account key to run.
@@ -279,4 +281,4 @@ Repository configuration (GitHub → Settings → Secrets and variables → Acti
 
 ## Stage 2 progress and what is not built yet
 
-Implemented so far: family profiles (including photo, blood group, Nakshatra/Raashi, anniversary, qualification, Google Maps location, optional identity documents and custom fields), extended relationships with a visual tree, the calendar (birthdays, anniversaries, custom events), family reminders and the Home "For Pooja" name/Nakshatra tile, with rules, unit tests, rules tests and integration coverage. Private document uploads are not implemented yet and will need a storage plan (Cloud Storage requires the Blaze plan) or another approach when that milestone starts. Money/expense tracking is intentionally not planned.
+Implemented so far: family profiles (including photo, blood group, Nakshatra/Raashi, anniversary, qualification, Google Maps location, optional identity documents and custom fields), extended relationships with a visual tree and PNG export, the calendar (birthdays, anniversaries, custom events), family reminders, Google sign-in, the Home "For Pooja" name/Nakshatra tile and installable PWA support (manifest, icons, offline app shell and an Install app card in Settings), with rules, unit tests, rules tests and integration coverage. Private document uploads are not implemented yet and will need a storage plan (Cloud Storage requires the Blaze plan) or another approach when that milestone starts. Money/expense tracking is intentionally not planned.

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Alert, Badge, Button, Card, Field, Input, PageHeader } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
+import { InstallAppCard } from '@/features/pwa/InstallAppCard';
 import { useTheme, type ThemePreference } from '@/features/theme/theme-context';
 import { actionCodeSettings } from '@/lib/api';
 import { getAuthErrorMessage, getFirestoreErrorMessage } from '@/lib/errors';
@@ -233,6 +234,9 @@ export function SettingsPage() {
           })}
         </div>
       </Card>
+
+      {/* Install app (PWA) */}
+      <InstallAppCard />
     </div>
   );
 }
