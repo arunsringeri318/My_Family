@@ -545,7 +545,12 @@ export async function addUserToFamily(
   db: Firestore,
   actor: Actor,
   input: AddUserToFamilyInput,
-): Promise<{ userId: string; role: ManageableRole; movedFromFamily: boolean }> {
+): Promise<{
+  userId: string;
+  role: ManageableRole;
+  movedFromFamily: boolean;
+  wasOwnerOfPreviousFamily: boolean;
+}> {
   const caller = requireActor(actor);
   const familyId = (input as { familyId?: unknown }).familyId;
   const targetUserId = (input as { targetUserId?: unknown }).targetUserId;
@@ -583,6 +588,7 @@ export async function addUserToFamily(
       if (!targetEmail) throw new AppError(404, 'target_not_found');
 
       const previousFamilyId = target.familyId;
+      const wasOwnerOfPreviousFamily = target.role === 'owner';
       transaction.update(userRef(db, targetUserId), {
         familyId,
         role: requestedRole,
@@ -603,7 +609,12 @@ export async function addUserToFamily(
       });
       transaction.delete(directoryRef(db, previousFamilyId, targetUserId));
 
-      return { userId: targetUserId, role: requestedRole, movedFromFamily: true };
+      return {
+        userId: targetUserId,
+        role: requestedRole,
+        movedFromFamily: true,
+        wasOwnerOfPreviousFamily,
+      };
     });
   } catch (error) {
     throw toActionError(error, 'forbidden');

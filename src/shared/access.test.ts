@@ -153,15 +153,13 @@ describe('invitations', () => {
         existingMembership: { familyId: OTHER_FAMILY, role: 'admin', status: 'active' },
       }),
     ).toBeNull();
-    // An owner must transfer ownership before leaving their family.
+    // Even the Owner of another family can accept and switch families.
     expect(
-      codeOf(
-        checkAcceptance({
-          ...base,
-          existingMembership: { familyId: OTHER_FAMILY, role: 'owner', status: 'active' },
-        }),
-      ),
-    ).toBe('owner_cannot_switch_family');
+      checkAcceptance({
+        ...base,
+        existingMembership: { familyId: OTHER_FAMILY, role: 'owner', status: 'active' },
+      }),
+    ).toBeNull();
     expect(codeOf(checkAcceptance({ ...base, existingMembership: member }))).toBe('already_member');
     // A disabled or removed member of the *same* family can be re-activated by a fresh invitation.
     expect(checkAcceptance({ ...base, existingMembership: disabled })).toBeNull();
@@ -174,8 +172,9 @@ describe('checkAddUserToFamily', () => {
   const otherAdmin: MembershipRecord = { familyId: OTHER_FAMILY, role: 'admin', status: 'active' };
   const otherOwner: MembershipRecord = { familyId: OTHER_FAMILY, role: 'owner', status: 'active' };
 
-  it('lets managers add any active login from another family', () => {
+  it('lets managers add any active login from another family, including its Owner', () => {
     expect(checkAddUserToFamily(owner, otherMember, 'owner', 'target', FAMILY)).toBeNull();
+    expect(checkAddUserToFamily(owner, otherOwner, 'owner', 'other-owner', FAMILY)).toBeNull();
     expect(checkAddUserToFamily(admin, otherAdmin, 'admin', 'target', FAMILY)).toBeNull();
     // A paused or removed login from another family can also be brought over.
     expect(
@@ -189,15 +188,13 @@ describe('checkAddUserToFamily', () => {
     ).toBeNull();
   });
 
-  it('rejects non-managers, self, same-family and owner targets', () => {
+  it('rejects non-managers, self, same-family and inactive targets', () => {
     expect(codeOf(checkAddUserToFamily(member, otherMember, 'member', 'target', FAMILY))).toBe('forbidden');
     expect(codeOf(checkAddUserToFamily(null, otherMember, 'guest', 'target', FAMILY))).toBe('forbidden');
     expect(codeOf(checkAddUserToFamily(owner, otherMember, 'same', 'same', FAMILY))).toBe('cannot_modify_self');
     expect(codeOf(checkAddUserToFamily(owner, null, 'owner', 'ghost', FAMILY))).toBe('target_not_found');
     expect(codeOf(checkAddUserToFamily(owner, member, 'owner', 'member', FAMILY))).toBe('already_member');
     expect(codeOf(checkAddUserToFamily(owner, disabled, 'owner', 'disabled', FAMILY))).toBe('target_not_active');
-    expect(codeOf(checkAddUserToFamily(owner, otherOwner, 'owner', 'other-owner', FAMILY))).toBe(
-      'owner_cannot_switch_family',
-    );
+    expect(checkAddUserToFamily(owner, otherOwner, 'owner', 'other-owner', FAMILY)).toBeNull();
   });
 });

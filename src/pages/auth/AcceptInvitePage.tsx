@@ -128,6 +128,12 @@ export function AcceptInvitePage() {
               You’re signed in to <strong className="font-bold text-ink-soft">{membership.family?.name ?? 'another family'}</strong>.
               Accepting this invitation will switch this account to the inviting family. Your sign-in and profile details
               stay the same.
+              {membership.role === 'owner' && (
+                <span className="mt-1.5 block">
+                  You’re the Owner of that family. Switching leaves it without an Owner, so transfer ownership first if
+                  another member needs to manage it.
+                </span>
+              )}
             </div>
           )}
 

@@ -61,7 +61,6 @@ export function checkAddUserToFamily(
       ? new AppError(409, 'already_member')
       : new AppError(409, 'target_not_active');
   }
-  if (target.role === 'owner') return new AppError(409, 'owner_cannot_switch_family');
   return null;
 }
 
@@ -169,10 +168,5 @@ export function checkAcceptance(context: AcceptContext): AppError | null {
   }
   // A login that already belongs to a different family can accept the
   // invitation: acceptance moves its active family to the inviting family.
-  // An owner must transfer ownership first so the family they leave is not
-  // left without an owner.
-  if (existing && existing.role === 'owner') {
-    return new AppError(409, 'owner_cannot_switch_family');
-  }
   return null;
 }

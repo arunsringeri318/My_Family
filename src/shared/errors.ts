@@ -23,8 +23,6 @@ export const ERROR_MESSAGES = {
   cannot_modify_self: 'You cannot change your own access here.',
   target_not_active: 'That person no longer has active access.',
   cannot_modify_owner: 'The family owner can only be changed through ownership transfer.',
-  owner_cannot_switch_family:
-    'A family owner cannot join a different family. Transfer ownership of their current family first.',
   admin_cannot_modify_admin: 'Only the owner can change another admin’s access.',
   invalid_status: 'Invalid access status.',
   removed_member_requires_invite: 'A removed member must accept a new invitation to regain access.',

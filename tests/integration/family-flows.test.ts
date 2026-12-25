@@ -493,15 +493,25 @@ describe('joining and adding across families', () => {
     const directoryB = await getDocs(collection(ownerB.db, 'families', familyB.id, 'directory'));
     expect(directoryB.docs.map((entry) => entry.id)).not.toContain(traveler.actor().uid);
 
-    // The owner of another family cannot be pulled over without transferring
-    // ownership first.
-    await expectActionError(
-      actions.addUserToFamily(ownerA.db, ownerA.actor(), {
-        familyId: familyA.id,
-        targetUserId: ownerB.actor().uid,
-      }),
-      'owner_cannot_switch_family',
-    );
+    // The Owner of another family can also be added directly; Owner B moves
+    // into Family A and loses access to Family B.
+    const addedOwner = await actions.addUserToFamily(ownerA.db, ownerA.actor(), {
+      familyId: familyA.id,
+      targetUserId: ownerB.actor().uid,
+    });
+    expect(addedOwner).toMatchObject({
+      movedFromFamily: true,
+      role: 'member',
+      wasOwnerOfPreviousFamily: true,
+    });
+    expect(await familyMembership(ownerB, ownerB.actor().uid)).toMatchObject({
+      familyId: familyA.id,
+      role: 'member',
+      status: 'active',
+    });
+    await expect(getDoc(doc(ownerB.db, 'families', familyB.id))).rejects.toMatchObject({
+      code: 'permission-denied',
+    });
   });
 });
 

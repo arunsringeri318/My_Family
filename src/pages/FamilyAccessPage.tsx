@@ -368,9 +368,11 @@ export function FamilyAccessPage() {
     setActionError(null);
     setBusyKey(`${candidate.user_id}:add`);
     try {
-      await addUserToFamily({ familyId: family.id, targetUserId: candidate.user_id });
+      const added = await addUserToFamily({ familyId: family.id, targetUserId: candidate.user_id });
       setActionMessage(
-        `${candidate.email} was added to ${family.name}. Their active family now switches to ${family.name} when they sign in.`,
+        added.wasOwnerOfPreviousFamily
+          ? `${candidate.email} was added to ${family.name}. Their active family now switches to ${family.name} when they sign in; their previous family no longer has an Owner.`
+          : `${candidate.email} was added to ${family.name}. Their active family now switches to ${family.name} when they sign in.`,
       );
       await loadDirectory(false);
     } catch (error) {
@@ -846,7 +848,8 @@ export function FamilyAccessPage() {
         )}
         <p className="border-t border-line px-5 py-3 text-[0.68rem] leading-relaxed text-muted sm:px-6">
           Adding a login that already belongs to another family moves their active family to {family.name}. Their login
-          and password stay the same.
+          and password stay the same. If they owned that previous family, it will have no Owner afterward, so transfer
+          ownership there first if another member needs to manage it.
         </p>
       </Card>
 
