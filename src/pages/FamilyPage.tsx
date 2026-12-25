@@ -1175,7 +1175,16 @@ export function FamilyPage() {
 
                     <div className="mt-2 w-full border-t border-line px-2.5 pt-2 pb-3 text-left sm:px-4">
                       {hasDetails ? (
-                        <MemberFullDetails member={member} stacked />
+                        <details className="group">
+                          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg text-[0.68rem] font-extrabold text-brand-strong select-none [&::-webkit-details-marker]:hidden">
+                            <span>View details</span>
+                            <ChevronDown
+                              className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+                              aria-hidden="true"
+                            />
+                          </summary>
+                          <MemberFullDetails member={member} stacked />
+                        </details>
                       ) : (
                         <p className="text-[0.68rem] text-muted">No contact details or notes added yet.</p>
                       )}

@@ -109,7 +109,10 @@ describe('FamilyPage profile views', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.getByText('Loves music')).toBeInTheDocument();
     expect(screen.getByText('+91 98765 43210')).toBeInTheDocument();
-    expect(screen.queryByText('View details')).not.toBeInTheDocument();
+    // Each big tile is collapsed by default behind its own View details toggle.
+    const bigTileDetails = screen.getByText('View details').closest('details');
+    expect(bigTileDetails).not.toBeNull();
+    expect(bigTileDetails).not.toHaveAttribute('open');
     // Big tiles show two profiles side by side in a two-column grid.
     expect(screen.getByRole('heading', { name: 'Aarav Rao' }).closest('.grid')).toHaveClass('grid-cols-2');
   });
