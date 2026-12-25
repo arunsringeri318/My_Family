@@ -373,7 +373,7 @@ export function HomePage() {
                 </div>
                 <p className="mt-0.5 text-xs leading-relaxed text-muted">
                   Birthdays come from profiles; anniversaries and events live in Calendar; family to-dos live in
-                  Reminders. Private files are planned for later.
+                  Settings. Private files are planned for later.
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Link
@@ -384,7 +384,7 @@ export function HomePage() {
                     Open Calendar
                   </Link>
                   <Link
-                    to="/reminders"
+                    to="/settings#reminders"
                     className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-brand-soft px-3 py-1.5 text-xs font-extrabold text-brand-strong transition-colors hover:brightness-95"
                   >
                     <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
@@ -580,7 +580,7 @@ export function HomePage() {
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                   <Link
-                    to="/reminders"
+                    to="/settings#reminders"
                     className="inline-flex items-center gap-1.5 rounded-lg text-xs font-bold text-muted underline-offset-4 hover:text-ink hover:underline"
                   >
                     <BellRing className="h-3.5 w-3.5" aria-hidden="true" />

@@ -22,9 +22,9 @@ import { HomePage } from '@/pages/HomePage';
 import { MembershipErrorPage } from '@/pages/MembershipErrorPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { OnboardingPage } from '@/pages/OnboardingPage';
-import { RemindersPage } from '@/pages/RemindersPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { SetupRequiredPage } from '@/pages/SetupRequiredPage';
+import { TrackerPage } from '@/pages/TrackerPage';
 import { TreePage } from '@/pages/TreePage';
 import { AcceptInvitePage } from '@/pages/auth/AcceptInvitePage';
 import { AuthActionPage } from '@/pages/auth/AuthActionPage';
@@ -35,16 +35,21 @@ import { SignUpPage } from '@/pages/auth/SignUpPage';
 
 /** Every tab starts at the top of its page instead of inheriting the previous scroll position. */
 function ScrollToTop() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   useLayoutEffect(() => {
     // Temporarily disable CSS smooth scrolling so the new tab opens at the top
     // immediately instead of animating through the previous page's scroll.
     const root = document.documentElement;
     const previous = root.style.scrollBehavior;
     root.style.scrollBehavior = 'auto';
-    window.scrollTo(0, 0);
+    const target = hash ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+    if (target) {
+      target.scrollIntoView();
+    } else {
+      window.scrollTo(0, 0);
+    }
     root.style.scrollBehavior = previous;
-  }, [pathname]);
+  }, [pathname, hash]);
   return null;
 }
 
@@ -152,7 +157,8 @@ function AppRoutes() {
           <Route path="family" element={<FamilyPage />} />
           <Route path="tree" element={<TreePage />} />
           <Route path="calendar" element={<CalendarPage />} />
-          <Route path="reminders" element={<RemindersPage />} />
+          <Route path="tracker" element={<TrackerPage />} />
+          <Route path="reminders" element={<Navigate to="/tracker" replace />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="settings/access" element={<FamilyAccessPage />} />
           <Route path="*" element={<NotFoundPage />} />

@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ThemeProvider } from '@/features/theme/ThemeProvider';
 import type { FamilyBackup } from '@/lib/backup';
 import { AppMenu } from './AppMenu';
 
@@ -42,6 +43,14 @@ function emptyBackup(): FamilyBackup {
   };
 }
 
+function renderMenu() {
+  return render(
+    <ThemeProvider>
+      <AppMenu />
+    </ThemeProvider>,
+  );
+}
+
 beforeEach(() => {
   mocks.role = 'owner';
   mocks.exportFamilyBackup.mockReset().mockResolvedValue(emptyBackup());
@@ -57,7 +66,7 @@ beforeEach(() => {
 describe('AppMenu', () => {
   it('shows install, export and import options for owners and admins', async () => {
     const user = userEvent.setup();
-    render(<AppMenu />);
+    renderMenu();
 
     await user.click(screen.getByRole('button', { name: 'More options' }));
 
@@ -69,7 +78,7 @@ describe('AppMenu', () => {
   it('hides export and import from plain members', async () => {
     mocks.role = 'member';
     const user = userEvent.setup();
-    render(<AppMenu />);
+    renderMenu();
 
     await user.click(screen.getByRole('button', { name: 'More options' }));
 
@@ -80,13 +89,32 @@ describe('AppMenu', () => {
 
   it('opens install instructions from the menu', async () => {
     const user = userEvent.setup();
-    render(<AppMenu />);
+    renderMenu();
 
     await user.click(screen.getByRole('button', { name: 'More options' }));
     await user.click(screen.getByRole('menuitem', { name: /install app/i }));
 
     expect(screen.getByRole('dialog', { name: 'Install app' })).toBeInTheDocument();
     expect(screen.getByText(/install app/i, { selector: 'span' })).toBeInTheDocument();
+  });
+
+  it('changes the appearance theme from the three-dot menu', async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    renderMenu();
+
+    await user.click(screen.getByRole('button', { name: 'More options' }));
+    const dark = screen.getByRole('menuitemradio', { name: 'Dark' });
+    expect(dark).toHaveAttribute('aria-checked', 'false');
+
+    await user.click(dark);
+
+    expect(window.localStorage.getItem('my-family-theme')).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'More options' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('exports a JSON backup for an owner', async () => {
@@ -97,7 +125,7 @@ describe('AppMenu', () => {
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
 
     const user = userEvent.setup();
-    render(<AppMenu />);
+    renderMenu();
 
     await user.click(screen.getByRole('button', { name: 'More options' }));
     await user.click(screen.getByRole('menuitem', { name: /export data/i }));
@@ -118,7 +146,7 @@ describe('AppMenu', () => {
 
   it('previews a selected backup file and imports only after confirmation', async () => {
     const user = userEvent.setup();
-    const { container } = render(<AppMenu />);
+    const { container } = renderMenu();
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
     expect(fileInput).not.toBeNull();
 
@@ -141,7 +169,7 @@ describe('AppMenu', () => {
 
   it('explains why an unrelated file cannot be imported', async () => {
     const user = userEvent.setup();
-    const { container } = render(<AppMenu />);
+    const { container } = renderMenu();
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
 
     const file = new File([JSON.stringify({ hello: 'world' })], 'notes.json', { type: 'application/json' });

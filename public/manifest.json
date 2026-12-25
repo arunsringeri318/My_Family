@@ -80,10 +80,10 @@
       ]
     },
     {
-      "name": "Reminders",
-      "short_name": "Reminders",
-      "description": "Open family reminders",
-      "url": "./reminders",
+      "name": "Tracker",
+      "short_name": "Tracker",
+      "description": "Open the infant growth tracker",
+      "url": "./tracker",
       "icons": [
         {
           "src": "icons/icon-192.png",

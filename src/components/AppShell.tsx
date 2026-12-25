@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BellRing,
+  Baby,
   CalendarDays,
   Home,
   LogOut,
@@ -30,7 +30,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/family', label: 'Family', icon: Users },
   { to: '/tree', label: 'Tree', icon: Network },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
-  { to: '/reminders', label: 'Reminders', icon: BellRing },
+  { to: '/tracker', label: 'Tracker', icon: Baby },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 

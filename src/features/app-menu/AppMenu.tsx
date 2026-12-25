@@ -6,12 +6,16 @@ import {
   FileDown,
   FileUp,
   Loader2,
+  Monitor,
+  Moon,
   Share,
   Smartphone,
+  Sun,
   X,
 } from 'lucide-react';
 import { Alert, Button } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
+import { useTheme, type ThemePreference } from '@/features/theme/theme-context';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
 import {
   backupFileName,
@@ -27,12 +31,19 @@ import {
   importFamilyBackup,
   type BackupImportProgress,
 } from '@/lib/backup-import';
+import { cn } from '@/lib/cn';
 import { getFirestoreErrorMessage } from '@/lib/errors';
 import { pluralize } from '@/lib/format';
 import { isIosDevice } from '@/lib/pwa';
 import { canManageAccess } from '@/types/domain';
 
 const MAX_IMPORT_BYTES = 15 * 1024 * 1024;
+
+const THEME_OPTIONS: Array<{ value: ThemePreference; label: string; icon: typeof Sun }> = [
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+  { value: 'system', label: 'System', icon: Monitor },
+];
 
 type ImportState =
   | { stage: 'preview'; fileName: string; backup: FamilyBackup }
@@ -148,6 +159,7 @@ export function AppMenu() {
   const family = membership?.family;
   const manager = canManageAccess(membership?.role);
   const { canInstall, installed, install } = usePwaInstall();
+  const { preference, setPreference } = useTheme();
   const ios = isIosDevice();
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -347,6 +359,37 @@ export function AppMenu() {
               <span className="flex-1">Install app</span>
               {installed && <span className="text-[0.66rem] font-semibold text-muted">Installed</span>}
             </button>
+
+            <div className="my-1 border-t border-line" role="separator" />
+            <p className="px-3 pt-1 pb-1.5 text-[0.62rem] font-extrabold tracking-[0.14em] text-muted uppercase">
+              Appearance
+            </p>
+            <div role="group" aria-label="Appearance" className="grid grid-cols-3 gap-1 px-1 pb-1">
+              {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {
+                const active = preference === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
+                    onClick={() => {
+                      setPreference(value);
+                      setMenuOpen(false);
+                    }}
+                    className={cn(
+                      'flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[0.68rem] font-bold transition-colors',
+                      active
+                        ? 'bg-brand-soft text-brand-strong ring-1 ring-brand/20'
+                        : 'text-muted hover:bg-surface-3 hover:text-ink',
+                    )}
+                  >
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
 
             {manager && (
               <>
