@@ -20,6 +20,7 @@ import {
   EmptyState,
   Field,
   Input,
+  Select,
   Spinner,
   Textarea,
 } from '@/components/ui';
@@ -28,6 +29,7 @@ import {
   createFamilyGrowthEntry,
   deleteFamilyGrowthEntry,
   loadFamilyGrowthEntries,
+  loadFamilyMembers,
   updateFamilyGrowthEntry,
 } from '@/lib/family-data';
 import { getFirestoreErrorMessage } from '@/lib/errors';
@@ -36,6 +38,7 @@ import {
   formatGrowthValue,
   groupGrowthEntries,
   latestGrowthChange,
+  normalizeInfantKey,
   type GrowthField,
 } from '@/lib/growth';
 import {
@@ -49,7 +52,9 @@ import {
   GROWTH_WEIGHT_MAX_KG,
   GROWTH_WEIGHT_MIN_KG,
 } from '@/shared/validation';
-import { canManageAccess, type GrowthEntry } from '@/types/domain';
+import { canManageAccess, type FamilyMember, type GrowthEntry } from '@/types/domain';
+
+const OTHER_NAME_VALUE = '__other__';
 
 interface GrowthFieldRow {
   label: string;
@@ -134,12 +139,14 @@ export function GrowthTracker() {
   const manager = canManageAccess(membership?.role);
 
   const [entries, setEntries] = useState<GrowthEntry[]>([]);
+  const [members, setMembers] = useState<FamilyMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [customNameMode, setCustomNameMode] = useState(false);
   const [form, setForm] = useState<GrowthFormState>(() => emptyForm());
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -154,7 +161,13 @@ export function GrowthTracker() {
       if (showSpinner) setLoading(true);
       setLoadError(null);
       try {
-        setEntries(await loadFamilyGrowthEntries(family.id));
+        // Names come from family profiles, so load them together with the entries.
+        const [growthEntries, familyMembers] = await Promise.all([
+          loadFamilyGrowthEntries(family.id),
+          loadFamilyMembers(family.id),
+        ]);
+        setEntries(growthEntries);
+        setMembers(familyMembers);
       } catch (error) {
         console.error('[growth] load failed', error);
         setLoadError(
@@ -176,14 +189,30 @@ export function GrowthTracker() {
   if (!user || !membership || !family) return null;
 
   const groups = groupGrowthEntries(entries);
-  const infantNames = [...new Set(entries.map((entry) => entry.infantName.trim()).filter(Boolean))].sort((a, b) =>
+  // The infant dropdown is filled automatically from family profiles, plus any
+  // names already used in growth entries that do not match a profile yet.
+  const profileNames = [...new Set(members.map((member) => member.fullName.trim()).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b),
   );
+  const profileKeys = new Set(profileNames.map(normalizeInfantKey));
+  const previousNames = groups
+    .map((group) => group.infantName)
+    .filter((name) => !profileKeys.has(normalizeInfantKey(name)))
+    .sort((a, b) => a.localeCompare(b));
+  const nameOptions = [...profileNames, ...previousNames];
+  const nameByKey = new Map<string, string>();
+  for (const name of previousNames) nameByKey.set(normalizeInfantKey(name), name);
+  // Profile spellings take priority over older free-text spellings.
+  for (const name of profileNames) nameByKey.set(normalizeInfantKey(name), name);
+  const hasNameOptions = nameOptions.length > 0;
+  const resolveName = (name: string) => nameByKey.get(normalizeInfantKey(name)) ?? name;
+
   const canDelete = (entry: GrowthEntry) => manager || entry.createdBy === user.uid;
 
   function openAddForm(infantName = '') {
     setEditingId(null);
-    setForm(emptyForm(infantName));
+    setCustomNameMode(false);
+    setForm(emptyForm(resolveName(infantName)));
     setFormError(null);
     setMessage(null);
     setActionError(null);
@@ -192,7 +221,8 @@ export function GrowthTracker() {
 
   function openEditForm(entry: GrowthEntry) {
     setEditingId(entry.id);
-    setForm(formFromEntry(entry));
+    setCustomNameMode(false);
+    setForm({ ...formFromEntry(entry), infantName: resolveName(entry.infantName) });
     setFormError(null);
     setMessage(null);
     setActionError(null);
@@ -203,7 +233,17 @@ export function GrowthTracker() {
     if (saving) return;
     setFormOpen(false);
     setEditingId(null);
+    setCustomNameMode(false);
     setFormError(null);
+  }
+
+  function handleInfantSelect(value: string) {
+    if (value === OTHER_NAME_VALUE) {
+      setCustomNameMode(true);
+      setForm((current) => ({ ...current, infantName: '' }));
+      return;
+    }
+    setForm((current) => ({ ...current, infantName: value }));
   }
 
   function updateCustomField(index: number, key: keyof GrowthFieldRow, value: string) {
@@ -253,6 +293,7 @@ export function GrowthTracker() {
       }
       setFormOpen(false);
       setEditingId(null);
+      setCustomNameMode(false);
       setForm(emptyForm());
       await loadData(false);
     } catch (error) {
@@ -369,21 +410,71 @@ export function GrowthTracker() {
           <form onSubmit={handleSubmit} className="mt-3 space-y-3" noValidate>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Infant’s name" htmlFor="growth-infant">
-                <Input
-                  id="growth-infant"
-                  list="growth-infant-names"
-                  value={form.infantName}
-                  onChange={(event) => setForm((current) => ({ ...current, infantName: event.target.value }))}
-                  maxLength={GROWTH_INFANT_NAME_MAX}
-                  autoComplete="off"
-                  placeholder="e.g. Aarav"
-                  required
-                />
-                <datalist id="growth-infant-names">
-                  {infantNames.map((name) => (
-                    <option key={name} value={name} />
-                  ))}
-                </datalist>
+                {hasNameOptions && !customNameMode ? (
+                  <>
+                    <Select
+                      id="growth-infant"
+                      value={form.infantName}
+                      onChange={(event) => handleInfantSelect(event.target.value)}
+                      required
+                    >
+                      <option value="" disabled>
+                        Select infant
+                      </option>
+                      {profileNames.length > 0 && (
+                        <optgroup label="Family profiles">
+                          {profileNames.map((name) => (
+                            <option key={`profile:${name}`} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {previousNames.length > 0 && (
+                        <optgroup label="Used in growth tracker">
+                          {previousNames.map((name) => (
+                            <option key={`previous:${name}`} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      <option value={OTHER_NAME_VALUE}>Other name…</option>
+                    </Select>
+                    <p className="text-xs leading-relaxed text-muted">
+                      Names are loaded automatically from your family profiles.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <Input
+                      id="growth-infant"
+                      value={form.infantName}
+                      onChange={(event) => setForm((current) => ({ ...current, infantName: event.target.value }))}
+                      maxLength={GROWTH_INFANT_NAME_MAX}
+                      autoComplete="off"
+                      placeholder="e.g. Aarav"
+                      required
+                    />
+                    {hasNameOptions ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomNameMode(false);
+                          setForm((current) => ({ ...current, infantName: '' }));
+                        }}
+                        className="text-xs font-bold text-brand hover:underline"
+                      >
+                        Choose from family list
+                      </button>
+                    ) : (
+                      <p className="text-xs leading-relaxed text-muted">
+                        No family profiles yet. Add profiles in the Family tab to fill this dropdown automatically, or
+                        type a name here.
+                      </p>
+                    )}
+                  </>
+                )}
               </Field>
               <Field label="Measurement date" htmlFor="growth-date">
                 <Input

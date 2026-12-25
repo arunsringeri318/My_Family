@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BellRing,
   CalendarDays,
@@ -12,6 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Logo, LogoMark } from '@/components/Logo';
+import { AppMenu } from '@/features/app-menu/AppMenu';
 import { useAuth } from '@/features/auth/auth-context';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { cn } from '@/lib/cn';
@@ -35,10 +36,17 @@ const NAV_ITEMS: NavItem[] = [
 
 export function AppShell() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { user, membership, signOut } = useAuth();
   const online = useOnlineStatus();
   const family = membership?.family;
   const role = membership?.role;
+
+  const currentPage =
+    [...NAV_ITEMS]
+      .sort((a, b) => b.to.length - a.to.length)
+      .find((item) => (item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`)))
+      ?.label ?? 'My Family';
 
   async function handleSignOut() {
     await signOut();
@@ -126,24 +134,35 @@ export function AppShell() {
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
-        {/* Mobile top bar */}
-        <header className="safe-top sticky top-0 z-30 border-b border-line/70 bg-canvas/85 backdrop-blur-xl lg:hidden">
-          <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
-            <Logo />
+        {/* Top bar with the three-dot app menu (install, export, import) */}
+        <header className="safe-top sticky top-0 z-30 border-b border-line/70 bg-canvas/85 backdrop-blur-xl">
+          <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:px-10">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="lg:hidden">
+                <Logo />
+              </div>
+              <div className="hidden min-w-0 lg:block">
+                <p className="truncate text-[0.66rem] font-extrabold tracking-[0.16em] text-muted uppercase">
+                  {family?.name ?? 'My Family'}
+                </p>
+                <p className="truncate text-sm font-extrabold text-ink">{currentPage}</p>
+              </div>
+            </div>
             <div className="flex items-center gap-2">
               {!online && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2.5 py-1 text-[0.68rem] font-bold text-warning">
                   <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-                  Offline
+                  <span className="hidden sm:inline">Offline</span>
                 </span>
               )}
               <NavLink
                 to="/settings"
                 aria-label="Account and settings"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-soft text-xs font-extrabold text-accent ring-2 ring-surface"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-soft text-xs font-extrabold text-accent ring-2 ring-surface lg:hidden"
               >
                 {initialsFor(user?.email)}
               </NavLink>
+              <AppMenu />
             </div>
           </div>
         </header>

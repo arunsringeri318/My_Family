@@ -10,6 +10,11 @@ export interface GrowthGroup {
   latest: GrowthEntry;
 }
 
+/** Case- and spacing-insensitive key used to match an infant across entries. */
+export function normalizeInfantKey(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
 function timestamp(value: string | null): number {
   if (!value) return 0;
   const parsed = Date.parse(value);
@@ -35,7 +40,7 @@ export function groupGrowthEntries(entries: readonly GrowthEntry[]): GrowthGroup
   const sorted = sortGrowthEntries(entries);
   const groups = new Map<string, GrowthEntry[]>();
   for (const entry of sorted) {
-    const key = entry.infantName.trim().toLowerCase().replace(/\s+/g, ' ');
+    const key = normalizeInfantKey(entry.infantName);
     if (!key) continue;
     const list = groups.get(key);
     if (list) list.push(entry);
