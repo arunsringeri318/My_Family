@@ -21,10 +21,10 @@ import {
   Field,
   Input,
   PageHeader,
-  Select,
   Spinner,
   Textarea,
 } from '@/components/ui';
+import { Select, type SelectOption } from '@/components/Select';
 import { useAuth } from '@/features/auth/auth-context';
 import {
   buildMonthCalendar,
@@ -56,6 +56,11 @@ interface EventFormState {
   type: FamilyEventType;
   notes: string;
 }
+
+const EVENT_TYPE_OPTIONS: SelectOption[] = [
+  { value: 'anniversary', label: 'Anniversary — repeats yearly' },
+  { value: 'custom', label: 'Custom event — one time' },
+];
 
 const EMPTY_FORM: EventFormState = {
   title: '',
@@ -416,11 +421,11 @@ export function CalendarPage() {
                 <Select
                   id="event-type"
                   value={form.type}
-                  onChange={(event) => setForm((current) => ({ ...current, type: event.target.value as FamilyEventType }))}
-                >
-                  <option value="anniversary">Anniversary — repeats yearly</option>
-                  <option value="custom">Custom event — one time</option>
-                </Select>
+                  onChange={(value) =>
+                    setForm((current) => ({ ...current, type: value as FamilyEventType }))
+                  }
+                  options={EVENT_TYPE_OPTIONS}
+                />
               </Field>
             </div>
             <Field

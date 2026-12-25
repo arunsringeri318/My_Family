@@ -96,14 +96,15 @@ describe('GrowthTracker infant dropdown', () => {
     await waitFor(() => expect(mocks.loadFamilyMembers).toHaveBeenCalledWith('family-1'));
     await user.click(screen.getByRole('button', { name: /^add measurement$/i }));
 
-    const select = screen.getByLabelText(/infant’s name/i) as HTMLSelectElement;
-    expect(select.tagName).toBe('SELECT');
-    const options = within(select)
-      .getAllByRole('option')
-      .map((option) => (option as HTMLOptionElement).value);
-    expect(options).toEqual(['', 'Aarav Rao', 'Diya Rao', 'Old Name', '__other__']);
+    const trigger = screen.getByRole('combobox', { name: /infant’s name/i });
+    expect(trigger).toHaveTextContent('Select infant');
+    await user.click(trigger);
 
-    await user.selectOptions(select, 'Diya Rao');
+    const options = screen.getAllByRole('option').map((option) => option.textContent?.trim());
+    expect(options).toEqual(['Select infant', 'Aarav Rao', 'Diya Rao', 'Old Name', 'Other name…']);
+
+    await user.click(screen.getByRole('option', { name: 'Diya Rao' }));
+    expect(trigger).toHaveTextContent('Diya Rao');
     await user.type(screen.getByLabelText(/weight \(kg\)/i), '4.25');
     await user.click(within(document.querySelector('form') as HTMLFormElement).getByRole('button', { name: /^add measurement$/i }));
 
@@ -124,12 +125,12 @@ describe('GrowthTracker infant dropdown', () => {
     await screen.findByRole('heading', { name: /aarav rao/i });
     await user.click(screen.getByRole('button', { name: /add a measurement for aarav rao/i }));
 
-    const select = screen.getByLabelText(/infant’s name/i) as HTMLSelectElement;
-    expect(select.value).toBe('Aarav Rao');
-    const options = within(select)
-      .getAllByRole('option')
-      .map((option) => (option as HTMLOptionElement).value);
-    expect(options.filter((value) => value.toLowerCase() === 'aarav rao')).toEqual(['Aarav Rao']);
+    const trigger = screen.getByRole('combobox', { name: /infant’s name/i });
+    expect(trigger).toHaveTextContent('Aarav Rao');
+    await user.click(trigger);
+
+    const options = screen.getAllByRole('option').map((option) => option.textContent?.trim());
+    expect(options.filter((label) => label?.toLowerCase() === 'aarav rao')).toEqual(['Aarav Rao']);
   });
 
   it('lets the person type a different name through “Other name…”', async () => {
@@ -139,7 +140,8 @@ describe('GrowthTracker infant dropdown', () => {
 
     await waitFor(() => expect(mocks.loadFamilyMembers).toHaveBeenCalled());
     await user.click(screen.getByRole('button', { name: /^add measurement$/i }));
-    await user.selectOptions(screen.getByLabelText(/infant’s name/i), '__other__');
+    await user.click(screen.getByRole('combobox', { name: /infant’s name/i }));
+    await user.click(screen.getByRole('option', { name: 'Other name…' }));
 
     const input = screen.getByLabelText(/infant’s name/i) as HTMLInputElement;
     expect(input.tagName).toBe('INPUT');

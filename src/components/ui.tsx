@@ -211,14 +211,6 @@ export function Input({ className, ...props }: ComponentProps<'input'>) {
   return <input className={cn(CONTROL_CLASSES, 'min-h-12', className)} {...props} />;
 }
 
-export function Select({ className, children, ...props }: ComponentProps<'select'>) {
-  return (
-    <select className={cn(CONTROL_CLASSES, 'min-h-12 appearance-none pr-10', className)} {...props}>
-      {children}
-    </select>
-  );
-}
-
 export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
   return <textarea className={cn(CONTROL_CLASSES, 'min-h-28 resize-y', className)} {...props} />;
 }

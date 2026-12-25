@@ -34,10 +34,10 @@ import {
   Field,
   Input,
   PageHeader,
-  Select,
   Spinner,
   Textarea,
 } from '@/components/ui';
+import { Select, type SelectOption } from '@/components/Select';
 import { useAuth } from '@/features/auth/auth-context';
 import { ageFromIsoDate, formatIsoDate, initialsForName, pluralize } from '@/lib/format';
 import { getFirestoreErrorMessage } from '@/lib/errors';
@@ -100,6 +100,24 @@ const GENDER_LABEL: Record<Gender, string> = {
   other: 'Other',
   prefer_not_to_say: 'Prefer not to say',
 };
+
+const NOT_ADDED_OPTION: SelectOption = { value: '', label: 'Not added' };
+const GENDER_OPTIONS: SelectOption[] = [
+  NOT_ADDED_OPTION,
+  ...GENDERS.map((gender) => ({ value: gender, label: GENDER_LABEL[gender] })),
+];
+const BLOOD_GROUP_OPTIONS: SelectOption[] = [
+  NOT_ADDED_OPTION,
+  ...BLOOD_GROUPS.map((group) => ({ value: group, label: group })),
+];
+const NAKSHATRA_OPTIONS: SelectOption[] = [
+  NOT_ADDED_OPTION,
+  ...NAKSHATRAS.map((nakshatra) => ({ value: nakshatra, label: nakshatra })),
+];
+const RAASHI_OPTIONS: SelectOption[] = [
+  NOT_ADDED_OPTION,
+  ...RAASHIS.map((raashi) => ({ value: raashi, label: raashi })),
+];
 
 function emptyForm(): MemberFormState {
   return {
@@ -467,29 +485,17 @@ export function FamilyPage() {
                   <Select
                     id="member-gender"
                     value={form.gender}
-                    onChange={(event) => updateField('gender', event.target.value)}
-                  >
-                    <option value="">Not added</option>
-                    {GENDERS.map((gender) => (
-                      <option key={gender} value={gender}>
-                        {GENDER_LABEL[gender]}
-                      </option>
-                    ))}
-                  </Select>
+                    onChange={(value) => updateField('gender', value)}
+                    options={GENDER_OPTIONS}
+                  />
                 </Field>
                 <Field label="Blood group" htmlFor="member-blood" optional>
                   <Select
                     id="member-blood"
                     value={form.bloodGroup}
-                    onChange={(event) => updateField('bloodGroup', event.target.value)}
-                  >
-                    <option value="">Not added</option>
-                    {BLOOD_GROUPS.map((group) => (
-                      <option key={group} value={group}>
-                        {group}
-                      </option>
-                    ))}
-                  </Select>
+                    onChange={(value) => updateField('bloodGroup', value)}
+                    options={BLOOD_GROUP_OPTIONS}
+                  />
                 </Field>
                 <Field label="Qualification" htmlFor="member-qualification" optional>
                   <Input
@@ -532,29 +538,17 @@ export function FamilyPage() {
                   <Select
                     id="member-nakshatra"
                     value={form.nakshatra}
-                    onChange={(event) => updateField('nakshatra', event.target.value)}
-                  >
-                    <option value="">Not added</option>
-                    {NAKSHATRAS.map((nakshatra) => (
-                      <option key={nakshatra} value={nakshatra}>
-                        {nakshatra}
-                      </option>
-                    ))}
-                  </Select>
+                    onChange={(value) => updateField('nakshatra', value)}
+                    options={NAKSHATRA_OPTIONS}
+                  />
                 </Field>
                 <Field label="Raashi" htmlFor="member-raashi" optional>
                   <Select
                     id="member-raashi"
                     value={form.raashi}
-                    onChange={(event) => updateField('raashi', event.target.value)}
-                  >
-                    <option value="">Not added</option>
-                    {RAASHIS.map((raashi) => (
-                      <option key={raashi} value={raashi}>
-                        {raashi}
-                      </option>
-                    ))}
-                  </Select>
+                    onChange={(value) => updateField('raashi', value)}
+                    options={RAASHI_OPTIONS}
+                  />
                 </Field>
               </div>
             </section>

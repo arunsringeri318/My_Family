@@ -9,9 +9,9 @@ import {
   EmptyState,
   Field,
   PageHeader,
-  Select,
   Spinner,
 } from '@/components/ui';
+import { Select } from '@/components/Select';
 import { useAuth } from '@/features/auth/auth-context';
 import {
   createFamilyRelationship,
@@ -243,14 +243,16 @@ export function TreePage() {
             <form onSubmit={handleAdd} className="mt-3 space-y-3" noValidate>
               <div className="grid gap-2.5 sm:grid-cols-3">
                 <Field label="Person" htmlFor="rel-from">
-                  <Select id="rel-from" value={fromMemberId} onChange={(event) => setFromMemberId(event.target.value)}>
-                    <option value="">Choose a person</option>
-                    {members.map((member) => (
-                      <option key={member.id} value={member.id}>
-                        {member.fullName}
-                      </option>
-                    ))}
-                  </Select>
+                  <Select
+                    id="rel-from"
+                    value={fromMemberId}
+                    onChange={setFromMemberId}
+                    placeholder="Choose a person"
+                    options={[
+                      { value: '', label: 'Choose a person' },
+                      ...members.map((member) => ({ value: member.id, label: member.fullName })),
+                    ]}
+                  />
                 </Field>
                 <Field
                   label="Relationship"
@@ -260,28 +262,25 @@ export function TreePage() {
                   <Select
                     id="rel-type"
                     value={type}
-                    onChange={(event) => setType(event.target.value as RelationshipType)}
-                  >
-                    {RELATIONSHIP_GROUPS.map((group) => (
-                      <optgroup key={group.label} label={group.label}>
-                        {group.options.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </Select>
+                    onChange={(value) => setType(value as RelationshipType)}
+                    groups={RELATIONSHIP_GROUPS}
+                  />
                 </Field>
                 <Field label="Other person" htmlFor="rel-to">
-                  <Select id="rel-to" value={toMemberId} onChange={(event) => setToMemberId(event.target.value)}>
-                    <option value="">Choose a person</option>
-                    {members.map((member) => (
-                      <option key={member.id} value={member.id} disabled={member.id === fromMemberId}>
-                        {member.fullName}
-                      </option>
-                    ))}
-                  </Select>
+                  <Select
+                    id="rel-to"
+                    value={toMemberId}
+                    onChange={setToMemberId}
+                    placeholder="Choose a person"
+                    options={[
+                      { value: '', label: 'Choose a person' },
+                      ...members.map((member) => ({
+                        value: member.id,
+                        label: member.fullName,
+                        disabled: member.id === fromMemberId,
+                      })),
+                    ]}
+                  />
                 </Field>
               </div>
               <div className="flex justify-end">

@@ -29,10 +29,10 @@ import {
   Field,
   Input,
   PageHeader,
-  Select,
   Spinner,
   type BadgeTone,
 } from '@/components/ui';
+import { Select, type SelectOption } from '@/components/Select';
 import { useAuth } from '@/features/auth/auth-context';
 import { inviteMember, manageFamilyUser, revokeInvitation } from '@/lib/family-client';
 import { cn } from '@/lib/cn';
@@ -76,6 +76,19 @@ interface ShareableInvite {
 }
 
 const ROLE_ORDER: Record<FamilyUserDirectoryRow['role'], number> = { owner: 0, admin: 1, member: 2 };
+
+const INVITE_ROLE_OPTIONS: SelectOption[] = [
+  { value: 'member', label: 'Member' },
+  { value: 'admin', label: 'Admin' },
+];
+
+const INVITE_EXPIRY_OPTIONS: SelectOption[] = [
+  { value: '1', label: '1 day' },
+  { value: '3', label: '3 days' },
+  { value: '7', label: '7 days' },
+  { value: '14', label: '14 days' },
+  { value: '30', label: '30 days' },
+];
 
 function timestampToIso(value: unknown): string | null {
   if (value && typeof (value as { toDate?: unknown }).toDate === 'function') {
@@ -484,26 +497,19 @@ export function FamilyAccessPage() {
               <Select
                 id="invite-role"
                 value={inviteRole}
-                onChange={(event) => setInviteRole(event.target.value as InviteRole)}
+                onChange={(value) => setInviteRole(value as InviteRole)}
                 disabled={inviting}
-              >
-                <option value="member">Member</option>
-                <option value="admin">Admin</option>
-              </Select>
+                options={INVITE_ROLE_OPTIONS}
+              />
             </Field>
             <Field label="Expires in" htmlFor="invite-expiry">
               <Select
                 id="invite-expiry"
                 value={inviteExpiry}
-                onChange={(event) => setInviteExpiry(event.target.value)}
+                onChange={setInviteExpiry}
                 disabled={inviting}
-              >
-                <option value="1">1 day</option>
-                <option value="3">3 days</option>
-                <option value="7">7 days</option>
-                <option value="14">14 days</option>
-                <option value="30">30 days</option>
-              </Select>
+                options={INVITE_EXPIRY_OPTIONS}
+              />
             </Field>
           </div>
 
@@ -652,16 +658,16 @@ export function FamilyAccessPage() {
                         </label>
                       )}
                       {canChangeRole && (
-                        <select
-                          id={`role-${person.user_id}`}
-                          value={person.role}
-                          disabled={controlsLocked}
-                          onChange={(event) => void changeRole(person, event.target.value as InviteRole)}
-                          className="min-h-9 rounded-xl border border-line-strong bg-surface px-3 py-1.5 text-xs font-bold text-ink focus:border-brand focus:ring-4 focus:ring-brand/10 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          <option value="member">Member</option>
-                          <option value="admin">Admin</option>
-                        </select>
+                        <div className="w-32 shrink-0">
+                          <Select
+                            id={`role-${person.user_id}`}
+                            value={person.role}
+                            disabled={controlsLocked}
+                            onChange={(value) => void changeRole(person, value as InviteRole)}
+                            options={INVITE_ROLE_OPTIONS}
+                            size="sm"
+                          />
+                        </div>
                       )}
 
                       {canToggleStatus && person.status === 'active' && (

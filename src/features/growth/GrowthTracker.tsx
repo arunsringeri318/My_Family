@@ -20,10 +20,10 @@ import {
   EmptyState,
   Field,
   Input,
-  Select,
   Spinner,
   Textarea,
 } from '@/components/ui';
+import { Select, type SelectOptionGroup } from '@/components/Select';
 import { useAuth } from '@/features/auth/auth-context';
 import {
   createFamilyGrowthEntry,
@@ -415,32 +415,35 @@ export function GrowthTracker() {
                     <Select
                       id="growth-infant"
                       value={form.infantName}
-                      onChange={(event) => handleInfantSelect(event.target.value)}
-                      required
-                    >
-                      <option value="" disabled>
-                        Select infant
-                      </option>
-                      {profileNames.length > 0 && (
-                        <optgroup label="Family profiles">
-                          {profileNames.map((name) => (
-                            <option key={`profile:${name}`} value={name}>
-                              {name}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                      {previousNames.length > 0 && (
-                        <optgroup label="Used in growth tracker">
-                          {previousNames.map((name) => (
-                            <option key={`previous:${name}`} value={name}>
-                              {name}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                      <option value={OTHER_NAME_VALUE}>Other name…</option>
-                    </Select>
+                      onChange={handleInfantSelect}
+                      aria-required
+                      groups={[
+                        {
+                          label: '',
+                          options: [{ value: '', label: 'Select infant', disabled: true }],
+                        },
+                        ...(profileNames.length > 0
+                          ? [
+                              {
+                                label: 'Family profiles',
+                                options: profileNames.map((name) => ({ value: name, label: name })),
+                              },
+                            ]
+                          : []),
+                        ...(previousNames.length > 0
+                          ? [
+                              {
+                                label: 'Used in growth tracker',
+                                options: previousNames.map((name) => ({ value: name, label: name })),
+                              },
+                            ]
+                          : []),
+                        {
+                          label: '',
+                          options: [{ value: OTHER_NAME_VALUE, label: 'Other name…' }],
+                        },
+                      ] satisfies SelectOptionGroup[]}
+                    />
                     <p className="text-xs leading-relaxed text-muted">
                       Names are loaded automatically from your family profiles.
                     </p>
